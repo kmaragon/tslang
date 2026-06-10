@@ -12,12 +12,16 @@ set(SOURCES
         tscparse/ast/qualified_name.cpp
         tscparse/ast/source_file_node.cpp
         tscparse/ast/type/array_type_node.cpp
+        tscparse/ast/type/index_signature_node.cpp
         tscparse/ast/type/intersection_type_node.cpp
         tscparse/ast/type/keyword_type_node.cpp
         tscparse/ast/type/literal_type_node.cpp
+        tscparse/ast/type/object_type_node.cpp
+        tscparse/ast/type/property_signature_node.cpp
 
         tscparse/ast/type/this_type_node.cpp
         tscparse/ast/type_node.cpp
+        tscparse/ast/type/tuple_type_node.cpp
         tscparse/ast/type/type_parameter_node.cpp
         tscparse/ast/type/type_reference_node.cpp
         tscparse/ast/type/union_type_node.cpp
@@ -54,14 +58,19 @@ set(SOURCES
         tscparse/state/type/type_argument_list_state.cpp
         tscparse/state/type/type_expression_state.cpp
         tscparse/state/type/type_header_state.cpp
+        tscparse/state/type/type_index_signature_state.cpp
         tscparse/state/type/type_intersection_state.cpp
+        tscparse/state/type/type_object_state.cpp
         tscparse/state/type/type_operator_state.cpp
         tscparse/state/type/type_paren_state.cpp
         tscparse/state/type/type_parameter_list_state.cpp
         tscparse/state/type/type_parameter_state.cpp
+        tscparse/state/type/tuple_element_states.cpp
         tscparse/state/type/type_postfix_state.cpp
         tscparse/state/type/type_primary_state.cpp
+        tscparse/state/type/type_property_signature_state.cpp
         tscparse/state/type/type_reference_state.cpp
+        tscparse/state/type/type_tuple_state.cpp
         tscparse/state/type/type_union_state.cpp
         tscparse/state/declare_state.cpp
         tscparse/state/export_state.cpp
@@ -93,13 +102,19 @@ set(HEADERS
         tscparse/ast/source_file_node.hpp
         tscparse/ast/type_node.hpp
         tscparse/ast/type/array_type_node.hpp
+        tscparse/ast/type/index_signature_node.hpp
         tscparse/ast/type/intersection_type_node.hpp
         tscparse/ast/type/keyword_type_node.hpp
         tscparse/ast/type/literal_type_node.hpp
+        tscparse/ast/type/object_type_node.hpp
+        tscparse/ast/type/property_signature_node.hpp
 
         tscparse/ast/type/this_type_node.hpp
+        tscparse/ast/type/tuple_element_node.hpp
+        tscparse/ast/type/tuple_type_node.hpp
         tscparse/ast/type/type_definition.hpp
         tscparse/ast/type/type_context.hpp
+        tscparse/ast/type/type_member_node.hpp
         tscparse/ast/type/type_parameter_node.hpp
         tscparse/ast/type/type_reference_node.hpp
         tscparse/ast/type/union_type_node.hpp
@@ -134,14 +149,19 @@ set(HEADERS
         tscparse/state/type/type_argument_list_state.hpp
         tscparse/state/type/type_expression_state.hpp
         tscparse/state/type/type_header_state.hpp
+        tscparse/state/type/type_index_signature_state.hpp
         tscparse/state/type/type_intersection_state.hpp
+        tscparse/state/type/type_object_state.hpp
         tscparse/state/type/type_operator_state.hpp
         tscparse/state/type/type_paren_state.hpp
         tscparse/state/type/type_parameter_list_state.hpp
         tscparse/state/type/type_parameter_state.hpp
+        tscparse/state/type/tuple_element_states.hpp
         tscparse/state/type/type_postfix_state.hpp
         tscparse/state/type/type_primary_state.hpp
+        tscparse/state/type/type_property_signature_state.hpp
         tscparse/state/type/type_reference_state.hpp
+        tscparse/state/type/type_tuple_state.hpp
         tscparse/state/type/type_union_state.hpp
         tscparse/state/export_state.hpp
         tscparse/state/multiline_state.hpp

@@ -105,6 +105,8 @@ public:
 	// - const_token -> push declare_const_state
 	// - function_token -> push declare_function_state
 	// - class_token -> push declare_class_state
+	// - abstract_token -> push declare_abstract_class_state
+	// - interface_token -> push declare_interface_state
 	// - enum_token -> push declare_enum_state
 	// - global_token -> push declare_global_state
 

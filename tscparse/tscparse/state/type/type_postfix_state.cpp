@@ -28,6 +28,10 @@ using namespace tscc::parse::state;
 
 type_postfix_state::type_postfix_state(ast::type_context ctx) : ctx_(ctx) {}
 
+type_postfix_state::type_postfix_state(
+	std::unique_ptr<const ast::type_definition> base, ast::type_context ctx)
+	: ctx_(ctx), init_done_(true), base_(std::move(base)) {}
+
 state_result type_postfix_state::process_content(parser& /*p*/,
 												 const lex::token& token) {
 	if (!init_done_) {

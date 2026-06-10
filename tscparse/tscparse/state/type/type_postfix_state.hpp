@@ -36,6 +36,16 @@ class type_postfix_state : public multiline_state {
 public:
 	explicit type_postfix_state(ast::type_context ctx);
 
+	/**
+	 * \brief Start with a pre-built base type
+	 *
+	 * Used when a caller has already parsed the base type (e.g. via a
+	 * pre-seeded type_reference_state for tuple-element label
+	 * disambiguation) and wants postfix wrapping applied.
+	 */
+	type_postfix_state(std::unique_ptr<const ast::type_definition> base,
+					   ast::type_context ctx);
+
 	state_result process_content(parser& p, const lex::token& token) override;
 
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;

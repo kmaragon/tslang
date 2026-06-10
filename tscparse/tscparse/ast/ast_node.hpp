@@ -54,6 +54,8 @@ public:
 		export_assignment = exportable_flag | 7,
 		export_star       = exportable_flag | 8,
 		named_export      = exportable_flag | 9,
+		type_member     = 10,
+		tuple_element   = 12,
 	};
 
 	/**

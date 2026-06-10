@@ -104,6 +104,17 @@ public:
 	// - enum_token -> parse enum declaration
 	// - const_token, let_token, var_token -> parse variable declaration
 	// - async_token, abstract_token -> push modifier state
+	// TODO: Add handlers for statements valid at non-ambient module/
+	// namespace scope (blocked when ambient_ is true):
+	// - if_token, for_token, while_token, do_token, switch_token
+	// - try_token, throw_token
+	// - debugger_token
+	// - open_brace_token (block statement)
+	// - any expression-starting token (expression statement)
+	// Not valid at module scope (should surface a specific error, not be
+	// implemented as statements here): return_token (function-body only),
+	// break_token / continue_token (loop/switch body only), with_token
+	// (forbidden in strict mode / modules).
 
 private:
 	const lex::token& token_;

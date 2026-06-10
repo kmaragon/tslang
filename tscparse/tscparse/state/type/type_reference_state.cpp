@@ -31,6 +31,15 @@ using namespace tscc::parse::state;
 type_reference_state::type_reference_state(ast::type_context ctx)
 	: ctx_(ctx), node_(std::make_unique<ast::type_reference_node>()) {}
 
+type_reference_state::type_reference_state(lex::token first_segment,
+										   ast::type_context ctx)
+	: ctx_(ctx),
+	  node_(std::make_unique<ast::type_reference_node>()),
+	  expect_segment_(false) {
+	detail::normalize_identifier(first_segment);
+	node_->name_.segments_.emplace_back(std::move(first_segment));
+}
+
 state_result type_reference_state::process(parser& /*p*/,
 										   const lex::token& token) {
 	if (token.is<lex::tokens::newline_token>()) return state_result::stay();

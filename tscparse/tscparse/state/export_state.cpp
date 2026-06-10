@@ -112,6 +112,8 @@ public:
 	// - const_token, let_token, var_token -> push variable_declaration_state
 	// - async_token -> push async_function_declaration_state
 	// - abstract_token -> push abstract_class_declaration_state
+	// - as_token -> push export_as_namespace_state (UMD form,
+	//   `export as namespace X;` in declaration files)
 
 private:
 	const lex::token& token_;

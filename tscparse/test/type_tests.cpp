@@ -44,7 +44,12 @@
 #include <tscparse/ast/type/union_type_node.hpp>
 #include <tscparse/ast/type/intersection_type_node.hpp>
 
+#include <tscparse/ast/type/index_signature_node.hpp>
+#include <tscparse/ast/type/object_type_node.hpp>
+#include <tscparse/ast/type/property_signature_node.hpp>
 #include <tscparse/ast/type/this_type_node.hpp>
+#include <tscparse/ast/type/tuple_element_node.hpp>
+#include <tscparse/ast/type/tuple_type_node.hpp>
 #include <tscparse/ast/type/type_reference_node.hpp>
 #include <tscparse/ast/namespace_node.hpp>
 #include <tscparse/ast/declare_module_node.hpp>
@@ -1258,6 +1263,411 @@ TEST_CASE("type alias", "[parser][type]") {
 			REQUIRE_THROWS_AS(
 				test_utils::parse_source(
 					"type X = string type Y = number"),
+				tscc::parse::expected_token);
+		}
+	}
+}
+
+TEST_CASE("object type literals", "[parser][type][object]") {
+	using namespace tscc::parse::ast;
+
+	auto get_object = [](const type_node& alias) -> const object_type_node& {
+		auto* obj = dynamic_cast<const object_type_node*>(&alias.type());
+		REQUIRE(obj != nullptr);
+		return *obj;
+	};
+
+	auto get_property = [](const object_type_node& obj,
+						   size_t i) -> const property_signature_node& {
+		REQUIRE(i < obj.members().size());
+		auto* prop = dynamic_cast<const property_signature_node*>(
+			obj.members()[i].get());
+		REQUIRE(prop != nullptr);
+		return *prop;
+	};
+
+	auto get_index = [](const object_type_node& obj,
+						size_t i) -> const index_signature_node& {
+		REQUIRE(i < obj.members().size());
+		auto* idx = dynamic_cast<const index_signature_node*>(
+			obj.members()[i].get());
+		REQUIRE(idx != nullptr);
+		return *idx;
+	};
+
+	SECTION("property signatures") {
+		SECTION("single property with semicolon") {
+			auto& alias = parse_type_alias("type T = { a: string };");
+			auto& obj = get_object(alias);
+			REQUIRE(obj.members().size() == 1);
+
+			auto& prop = get_property(obj, 0);
+			REQUIRE(prop.name().is<tscc::lex::tokens::identifier_token>());
+			REQUIRE(prop.readonly_keyword() == nullptr);
+			REQUIRE(prop.question_mark() == nullptr);
+
+			auto* kw =
+				dynamic_cast<const keyword_type_node*>(&prop.type());
+			REQUIRE(kw != nullptr);
+			REQUIRE(kw->keyword().is<tscc::lex::tokens::string_token>());
+		}
+
+		SECTION("multiple properties, semicolon-separated") {
+			auto& alias = parse_type_alias(
+				"type T = { a: string; b: number };");
+			auto& obj = get_object(alias);
+			REQUIRE(obj.members().size() == 2);
+
+			auto& a = get_property(obj, 0);
+			auto& b = get_property(obj, 1);
+
+			auto* a_t = dynamic_cast<const keyword_type_node*>(&a.type());
+			auto* b_t = dynamic_cast<const keyword_type_node*>(&b.type());
+			REQUIRE(a_t != nullptr);
+			REQUIRE(b_t != nullptr);
+			REQUIRE(a_t->keyword().is<tscc::lex::tokens::string_token>());
+			REQUIRE(b_t->keyword().is<tscc::lex::tokens::number_token>());
+		}
+
+		SECTION("multiple properties, comma-separated") {
+			auto& alias = parse_type_alias(
+				"type T = { a: string, b: number };");
+			auto& obj = get_object(alias);
+			REQUIRE(obj.members().size() == 2);
+		}
+
+		SECTION("multiple properties, newline-separated") {
+			auto& alias = parse_type_alias(
+				"type T = {\n  a: string\n  b: number\n};");
+			auto& obj = get_object(alias);
+			REQUIRE(obj.members().size() == 2);
+		}
+
+		SECTION("trailing separator allowed") {
+			auto& alias = parse_type_alias("type T = { a: string; };");
+			REQUIRE(get_object(alias).members().size() == 1);
+		}
+
+		SECTION("empty object type literal") {
+			auto& alias = parse_type_alias("type T = {};");
+			REQUIRE(get_object(alias).members().empty());
+		}
+
+		SECTION("optional property") {
+			auto& alias = parse_type_alias("type T = { name?: string };");
+			auto& prop = get_property(get_object(alias), 0);
+			REQUIRE(prop.question_mark() != nullptr);
+		}
+
+		SECTION("readonly property") {
+			auto& alias = parse_type_alias("type T = { readonly x: number };");
+			auto& prop = get_property(get_object(alias), 0);
+			REQUIRE(prop.readonly_keyword() != nullptr);
+			REQUIRE(prop.question_mark() == nullptr);
+		}
+
+		SECTION("readonly and optional") {
+			auto& alias =
+				parse_type_alias("type T = { readonly name?: string };");
+			auto& prop = get_property(get_object(alias), 0);
+			REQUIRE(prop.readonly_keyword() != nullptr);
+			REQUIRE(prop.question_mark() != nullptr);
+		}
+
+		SECTION("nested object type") {
+			auto& alias = parse_type_alias(
+				"type T = { inner: { deep: boolean } };");
+			auto& outer = get_object(alias);
+			REQUIRE(outer.members().size() == 1);
+
+			auto& outer_prop = get_property(outer, 0);
+			auto* inner_obj =
+				dynamic_cast<const object_type_node*>(&outer_prop.type());
+			REQUIRE(inner_obj != nullptr);
+			REQUIRE(inner_obj->members().size() == 1);
+
+			auto& inner_prop = get_property(*inner_obj, 0);
+			auto* inner_t =
+				dynamic_cast<const keyword_type_node*>(&inner_prop.type());
+			REQUIRE(inner_t != nullptr);
+			REQUIRE(inner_t->keyword().is<tscc::lex::tokens::boolean_token>());
+		}
+	}
+
+	SECTION("index signatures") {
+		SECTION("[key: string]: MyClass") {
+			auto& alias =
+				parse_type_alias("type Dict = { [key: string]: MyClass };");
+			auto& obj = get_object(alias);
+			REQUIRE(obj.members().size() == 1);
+
+			auto& idx = get_index(obj, 0);
+			REQUIRE(idx.readonly_keyword() == nullptr);
+			REQUIRE(idx.key_name().is<tscc::lex::tokens::identifier_token>());
+
+			auto* key_t =
+				dynamic_cast<const keyword_type_node*>(&idx.key_type());
+			REQUIRE(key_t != nullptr);
+			REQUIRE(key_t->keyword().is<tscc::lex::tokens::string_token>());
+
+			auto* val_t =
+				dynamic_cast<const type_reference_node*>(&idx.value_type());
+			REQUIRE(val_t != nullptr);
+		}
+
+		SECTION("[k: number]: boolean") {
+			auto& alias =
+				parse_type_alias("type T = { [k: number]: boolean };");
+			auto& idx = get_index(get_object(alias), 0);
+
+			auto* key_t =
+				dynamic_cast<const keyword_type_node*>(&idx.key_type());
+			REQUIRE(key_t != nullptr);
+			REQUIRE(key_t->keyword().is<tscc::lex::tokens::number_token>());
+
+			auto* val_t =
+				dynamic_cast<const keyword_type_node*>(&idx.value_type());
+			REQUIRE(val_t != nullptr);
+			REQUIRE(val_t->keyword().is<tscc::lex::tokens::boolean_token>());
+		}
+
+		SECTION("readonly [k: string]: T") {
+			auto& alias =
+				parse_type_alias("type T = { readonly [k: string]: U };");
+			auto& idx = get_index(get_object(alias), 0);
+			REQUIRE(idx.readonly_keyword() != nullptr);
+		}
+	}
+
+	SECTION("mixed members") {
+		auto& alias = parse_type_alias(
+			"type T = { name: string; [key: string]: any };");
+		auto& obj = get_object(alias);
+		REQUIRE(obj.members().size() == 2);
+
+		get_property(obj, 0);
+		get_index(obj, 1);
+	}
+
+	SECTION("error cases") {
+		SECTION("missing `:` after property name") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = { a };"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("missing key type in index signature") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = { [x]: T };"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("call signature — not yet implemented") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = { (): T };"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("construct signature — not yet implemented") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = { new (): T };"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("unclosed object type") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = { a: string"),
+				tscc::parse::unexpected_end_of_text);
+		}
+	}
+}
+
+TEST_CASE("tuple types", "[parser][type][tuple]") {
+	using namespace tscc::parse::ast;
+
+	auto get_tuple = [](const type_node& alias) -> const tuple_type_node& {
+		auto* t = dynamic_cast<const tuple_type_node*>(&alias.type());
+		REQUIRE(t != nullptr);
+		return *t;
+	};
+
+	auto get_element = [](const tuple_type_node& tup,
+						  size_t i) -> const tuple_element_node& {
+		REQUIRE(i < tup.elements().size());
+		return *tup.elements()[i];
+	};
+
+	SECTION("basic tuple forms") {
+		SECTION("empty tuple") {
+			auto& t = get_tuple(parse_type_alias("type T = [];"));
+			REQUIRE(t.elements().empty());
+		}
+
+		SECTION("single element") {
+			auto& t = get_tuple(parse_type_alias("type T = [string];"));
+			REQUIRE(t.elements().size() == 1);
+			auto& e = get_element(t, 0);
+			REQUIRE_FALSE(e.is_rest());
+			REQUIRE(e.label() == nullptr);
+			REQUIRE_FALSE(e.is_optional());
+			auto* kw = dynamic_cast<const keyword_type_node*>(&e.type());
+			REQUIRE(kw != nullptr);
+			REQUIRE(kw->keyword().is<tscc::lex::tokens::string_token>());
+		}
+
+		SECTION("two elements") {
+			auto& t = get_tuple(parse_type_alias(
+				"type T = [string, number];"));
+			REQUIRE(t.elements().size() == 2);
+		}
+
+		SECTION("three elements") {
+			auto& t = get_tuple(parse_type_alias(
+				"type T = [string, number, boolean];"));
+			REQUIRE(t.elements().size() == 3);
+		}
+
+		SECTION("nested tuple") {
+			auto& t = get_tuple(parse_type_alias(
+				"type T = [string, [number, boolean]];"));
+			REQUIRE(t.elements().size() == 2);
+			auto& e1 = get_element(t, 1);
+			auto* inner = dynamic_cast<const tuple_type_node*>(&e1.type());
+			REQUIRE(inner != nullptr);
+			REQUIRE(inner->elements().size() == 2);
+		}
+
+		SECTION("tuple in union") {
+			auto r = test_utils::parse_source(
+				"type T = [string] | [number];");
+			REQUIRE(r.root != nullptr);
+		}
+
+		SECTION("array of tuple") {
+			auto& alias = parse_type_alias("type T = [A, B][];");
+			auto* arr = dynamic_cast<const array_type_node*>(&alias.type());
+			REQUIRE(arr != nullptr);
+			auto* inner = dynamic_cast<const tuple_type_node*>(
+				&arr->element_type());
+			REQUIRE(inner != nullptr);
+			REQUIRE(inner->elements().size() == 2);
+		}
+
+		SECTION("trailing comma allowed") {
+			auto& t = get_tuple(parse_type_alias("type T = [string,];"));
+			REQUIRE(t.elements().size() == 1);
+		}
+	}
+
+	SECTION("type-reference elements (identifiers as types)") {
+		SECTION("bare identifier element") {
+			auto& t = get_tuple(parse_type_alias("type T = [Foo];"));
+			auto& e = get_element(t, 0);
+			auto* ref = dynamic_cast<const type_reference_node*>(&e.type());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->name().size() == 1);
+		}
+
+		SECTION("qualified identifier element") {
+			auto& t = get_tuple(parse_type_alias("type T = [A.B.C];"));
+			auto& e = get_element(t, 0);
+			auto* ref = dynamic_cast<const type_reference_node*>(&e.type());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->name().size() == 3);
+		}
+
+		SECTION("generic identifier element") {
+			auto& t = get_tuple(parse_type_alias(
+				"type T = [Map<string, number>];"));
+			auto& e = get_element(t, 0);
+			auto* ref = dynamic_cast<const type_reference_node*>(&e.type());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->type_arguments().size() == 2);
+		}
+	}
+
+	SECTION("rest elements") {
+		SECTION("...T[]") {
+			auto& t = get_tuple(parse_type_alias(
+				"type T = [string, ...number[]];"));
+			REQUIRE(t.elements().size() == 2);
+			auto& e = get_element(t, 1);
+			REQUIRE(e.is_rest());
+			auto* arr = dynamic_cast<const array_type_node*>(&e.type());
+			REQUIRE(arr != nullptr);
+		}
+
+		SECTION("rest as only element") {
+			auto& t = get_tuple(parse_type_alias("type T = [...T[]];"));
+			REQUIRE(t.elements().size() == 1);
+			REQUIRE(get_element(t, 0).is_rest());
+		}
+	}
+
+	SECTION("optional elements") {
+		SECTION("identifier?") {
+			auto& t = get_tuple(parse_type_alias("type T = [A?];"));
+			auto& e = get_element(t, 0);
+			REQUIRE(e.is_optional());
+			auto* ref = dynamic_cast<const type_reference_node*>(&e.type());
+			REQUIRE(ref != nullptr);
+		}
+	}
+
+	SECTION("labeled elements") {
+		SECTION("single labeled") {
+			auto& t = get_tuple(parse_type_alias("type T = [first: string];"));
+			auto& e = get_element(t, 0);
+			REQUIRE(e.label() != nullptr);
+			REQUIRE(e.label()->is<tscc::lex::tokens::identifier_token>());
+			auto* kw = dynamic_cast<const keyword_type_node*>(&e.type());
+			REQUIRE(kw != nullptr);
+		}
+
+		SECTION("multiple labeled") {
+			auto& t = get_tuple(parse_type_alias(
+				"type T = [first: string, second: number];"));
+			REQUIRE(t.elements().size() == 2);
+			REQUIRE(get_element(t, 0).label() != nullptr);
+			REQUIRE(get_element(t, 1).label() != nullptr);
+		}
+
+		SECTION("labeled optional") {
+			auto& t = get_tuple(parse_type_alias(
+				"type T = [name?: string];"));
+			auto& e = get_element(t, 0);
+			REQUIRE(e.label() != nullptr);
+			REQUIRE(e.is_optional());
+		}
+
+		SECTION("labeled rest") {
+			auto& t = get_tuple(parse_type_alias(
+				"type T = [...args: string[]];"));
+			auto& e = get_element(t, 0);
+			REQUIRE(e.is_rest());
+			REQUIRE(e.label() != nullptr);
+		}
+
+		SECTION("mixed labeled and bare") {
+			auto& t = get_tuple(parse_type_alias(
+				"type T = [first: string, number, third: boolean];"));
+			REQUIRE(t.elements().size() == 3);
+			REQUIRE(get_element(t, 0).label() != nullptr);
+			REQUIRE(get_element(t, 1).label() == nullptr);
+			REQUIRE(get_element(t, 2).label() != nullptr);
+		}
+	}
+
+	SECTION("error cases") {
+		SECTION("unclosed") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = [string"),
+				tscc::parse::unexpected_end_of_text);
+		}
+
+		SECTION("missing separator") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = [string number];"),
 				tscc::parse::expected_token);
 		}
 	}

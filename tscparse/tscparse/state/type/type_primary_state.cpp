@@ -29,6 +29,8 @@
 #include <tsclex/tokens/null_token.hpp>
 #include <tsclex/tokens/number_token.hpp>
 #include <tsclex/tokens/object_token.hpp>
+#include <tsclex/tokens/open_brace_token.hpp>
+#include <tsclex/tokens/open_bracket_token.hpp>
 #include <tsclex/tokens/open_paren_token.hpp>
 #include <tsclex/tokens/string_token.hpp>
 #include <tsclex/tokens/symbol_token.hpp>
@@ -43,8 +45,10 @@
 #include "../../error/expected_token.hpp"
 #include "../state_result.hpp"
 #include "../token_helpers.hpp"
+#include "type_object_state.hpp"
 #include "type_paren_state.hpp"
 #include "type_reference_state.hpp"
+#include "type_tuple_state.hpp"
 
 using namespace tscc::parse::state;
 
@@ -57,6 +61,8 @@ enum class primary_action {
 	this_type,
 	type_reference,
 	open_paren,
+	object_type,
+	tuple_type,
 	error,
 };
 
@@ -82,6 +88,14 @@ struct primary_classifier {
 	primary_action operator()(const tscc::lex::tokens::this_token&) const { return primary_action::this_type; }
 	primary_action operator()(const tscc::lex::tokens::identifier_token&) const { return primary_action::type_reference; }
 	primary_action operator()(const tscc::lex::tokens::open_paren_token&) const { return primary_action::open_paren; }
+	primary_action operator()(const tscc::lex::tokens::open_brace_token&) const { return primary_action::object_type; }
+	primary_action operator()(const tscc::lex::tokens::open_bracket_token&) const { return primary_action::tuple_type; }
+
+	// TODO: Add classifier cases for the remaining primary type forms:
+	// - typeof_token -> typeof query `typeof x`
+	// - no_substitution_template_literal / template_head -> template literal type `` `hello ${T}` ``
+	// - new_token -> constructor type `new (args) => T`
+	// - import_token -> import type `import("path").Type`
 
 	primary_action operator()(const tscc::lex::tokens::basic_token&) const { return primary_action::error; }
 };
@@ -127,6 +141,12 @@ state_result type_primary_state::process(parser& /*p*/,
 
 	case primary_action::open_paren:
 		return state_result::push<type_paren_state>(token, ctx_);
+
+	case primary_action::object_type:
+		return state_result::push<type_object_state>(token, ctx_);
+
+	case primary_action::tuple_type:
+		return state_result::push<type_tuple_state>(token, ctx_);
 
 	case primary_action::error:
 		throw expected_token(token.location(), "type", token->to_string());

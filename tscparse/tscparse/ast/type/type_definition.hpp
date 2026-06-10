@@ -43,6 +43,8 @@ public:
 		array,
 		union_kind,
 		intersection,
+		object,
+		tuple,
 	};
 
 	~type_definition() override = default;

@@ -36,6 +36,17 @@ class type_reference_state : public parser_state {
 public:
 	explicit type_reference_state(ast::type_context ctx);
 
+	/**
+	 * \brief Start with an already-consumed first identifier
+	 *
+	 * Used by callers that have consumed an identifier as lookahead
+	 * (e.g. tuple element label disambiguation) and determined it was
+	 * not a label — so the identifier is the first segment of a type
+	 * reference and remaining tokens should continue parsing from
+	 * there.
+	 */
+	type_reference_state(lex::token first_segment, ast::type_context ctx);
+
 	state_result process(parser& p, const lex::token& token) override;
 
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
