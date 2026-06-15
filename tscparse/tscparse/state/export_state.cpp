@@ -22,6 +22,7 @@
 #include <tsclex/tokens/default_token.hpp>
 #include <tsclex/tokens/eq_token.hpp>
 #include <tsclex/tokens/import_token.hpp>
+#include <tsclex/tokens/interface_token.hpp>
 #include <tsclex/tokens/module_token.hpp>
 #include <tsclex/tokens/namespace_token.hpp>
 #include <tsclex/tokens/open_brace_token.hpp>
@@ -35,6 +36,7 @@
 #include "export/export_star_state.hpp"
 #include "export/named_export_state.hpp"
 #include "import_state.hpp"
+#include "interface_state.hpp"
 #include "namespace_state.hpp"
 #include "state_result.hpp"
 #include "type_state.hpp"
@@ -63,6 +65,10 @@ public:
 
 	state_result operator()(const lex::tokens::type_token&) const {
 		return state_result::push<type_state>(token_);
+	}
+
+	state_result operator()(const lex::tokens::interface_token&) const {
+		return state_result::push<interface_state>(token_);
 	}
 
 	state_result operator()(const lex::tokens::namespace_token&) const {
@@ -107,7 +113,6 @@ public:
 	// TODO: Add handlers for tokens valid after `export`:
 	// - class_token -> push class_declaration_state
 	// - function_token -> push function_declaration_state
-	// - interface_token -> push interface_declaration_state
 	// - enum_token -> push enum_declaration_state
 	// - const_token, let_token, var_token -> push variable_declaration_state
 	// - async_token -> push async_function_declaration_state

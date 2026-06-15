@@ -18,7 +18,9 @@
 
 #pragma once
 
+#include <functional>
 #include <optional>
+#include <utility>
 #include <variant>
 #include "source_location.hpp"
 #include "tokens/abstract_token.hpp"
@@ -190,6 +192,36 @@
 
 namespace tscc::lex {
 
+namespace detail {
+
+template <size_t N, typename Variant, typename Visitor>
+[[nodiscard]] constexpr decltype(auto) visit_token_impl(Variant &&var, Visitor &&vis) {
+  if constexpr (N == 0) {
+    if (N == var.index()) {
+      // If this check isnt there the compiler will generate
+      // exception code, this stops that
+      return std::forward<Visitor>(vis)(
+          std::get<N>(std::forward<Variant>(var)));
+    }
+  	std::unreachable();
+  } else {
+    if (var.index() == N) {
+      return std::forward<Visitor>(vis)(
+          std::get<N>(std::forward<Variant>(var)));
+    }
+    return visit_token_impl<N - 1>(std::forward<Variant>(var),
+                              std::forward<Visitor>(vis));
+  }
+}
+
+template<typename Visitor, typename... T>
+[[nodiscard]] constexpr decltype(auto) visit_token(Visitor&& vis, const std::variant<T...>& var)
+{
+	return visit_token_impl<sizeof...(T) - 1>(var, std::forward<Visitor>(vis));
+}
+
+}
+
 /**
  * \brief An exception thrown when trying to extract the basic_token from an undefined token
  */
@@ -252,7 +284,7 @@ public:
 	decltype(auto) visit(T&& visitor) const {
 		if (!token_)
 			throw token_undefined();
-		return std::visit(std::forward<T>(visitor), *token_);
+		return detail::visit_token(std::forward<T>(visitor), *token_);
 	}
 
 	/**

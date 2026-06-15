@@ -29,7 +29,6 @@
 namespace tscc::parse::state {
 class type_state;
 class type_header_state;
-class type_parameter_list_state;
 }
 
 namespace tscc::parse::ast {
@@ -43,7 +42,6 @@ namespace tscc::parse::ast {
 class type_node final : public exportable_node {
 	friend class state::type_state;
 	friend class state::type_header_state;
-	friend class state::type_parameter_list_state;
 
 public:
 	explicit type_node(lex::token type_keyword);

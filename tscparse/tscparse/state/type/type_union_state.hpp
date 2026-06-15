@@ -37,6 +37,20 @@ class type_union_state : public multiline_state {
 public:
 	explicit type_union_state(ast::type_context ctx);
 
+	/**
+	 * \brief Start with an already-consumed first identifier
+	 *
+	 * The identifier begins the first operand; it is forwarded to a
+	 * pre-seeded intersection level.
+	 */
+	type_union_state(lex::token first_segment, ast::type_context ctx);
+
+	/**
+	 * \brief Start with a pre-built base type as the first operand
+	 */
+	type_union_state(std::unique_ptr<const ast::type_definition> base,
+					 ast::type_context ctx);
+
 	state_result process_content(parser& p, const lex::token& token) override;
 
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
@@ -45,6 +59,8 @@ public:
 
 private:
 	ast::type_context ctx_;
+	lex::token seed_;
+	std::unique_ptr<const ast::type_definition> node_seed_;
 	bool init_done_ = false;
 	std::vector<std::unique_ptr<const ast::type_definition>> members_;
 };

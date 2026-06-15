@@ -18,27 +18,57 @@
 
 #pragma once
 
+#include <memory>
+#include <string>
+#include <tsclex/token.hpp>
 #include "../../ast/type/type_context.hpp"
-#include "../parser_state.hpp"
+#include "../../ast/type/type_definition.hpp"
+#include "../multiline_state.hpp"
 
 namespace tscc::parse::state {
 
 /**
- * \brief Handles prefix type operators (keyof, readonly, unique)
+ * \brief Handles prefix type operators (`keyof`, `readonly`, `unique`)
  *
- * Currently passes through to the postfix level. Phase 2 will add
- * handling for keyof, readonly, and unique symbol prefixes.
+ * When the first token is an operator keyword, recurses into another
+ * type_operator_state for the operand so operators chain
+ * (`keyof keyof T`). Otherwise passes through to the postfix level.
+ * Operand legality is validated when the operand completes:
+ * `readonly` requires an array or tuple literal operand (TS1354) and
+ * `unique` requires the `symbol` keyword (TS1005).
  */
-class type_operator_state : public parser_state {
+class type_operator_state : public multiline_state {
 public:
 	explicit type_operator_state(ast::type_context ctx);
 
-	state_result process(parser& p, const lex::token& token) override;
+	/**
+	 * \brief Start with an already-consumed first identifier
+	 *
+	 * The identifier cannot have been an operator keyword, so this
+	 * passes straight through to a pre-seeded postfix level.
+	 */
+	type_operator_state(lex::token first_segment, ast::type_context ctx);
+
+	/**
+	 * \brief Start with a pre-built base type
+	 *
+	 * Passes straight through to a pre-seeded postfix level.
+	 */
+	type_operator_state(std::unique_ptr<const ast::type_definition> base,
+						ast::type_context ctx);
+
+	state_result process_content(parser& p, const lex::token& token) override;
 
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
 
 private:
 	ast::type_context ctx_;
+	lex::token seed_;
+	std::unique_ptr<const ast::type_definition> node_seed_;
+	lex::token operator_token_;
+	lex::source_location operand_location_;
+	std::string operand_text_;
+	bool operand_started_ = false;
 };
 
 }  // namespace tscc::parse::state

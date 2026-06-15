@@ -18,7 +18,6 @@
 
 #include "type_reference_state.hpp"
 #include <tsclex/tokens/dot_token.hpp>
-#include <tsclex/tokens/newline_token.hpp>
 #include <tsclex/tokens/less_token.hpp>
 #include "../../error/expected_token.hpp"
 #include "../state_result.hpp"
@@ -40,10 +39,8 @@ type_reference_state::type_reference_state(lex::token first_segment,
 	node_->name_.segments_.emplace_back(std::move(first_segment));
 }
 
-state_result type_reference_state::process(parser& /*p*/,
-										   const lex::token& token) {
-	if (token.is<lex::tokens::newline_token>()) return state_result::stay();
-
+state_result type_reference_state::process_content(parser& /*p*/,
+													const lex::token& token) {
 	if (expect_segment_) {
 		if (!detail::can_be_identifier(token)) {
 			throw expected_token(token.location(), "identifier",
@@ -66,7 +63,7 @@ state_result type_reference_state::process(parser& /*p*/,
 			type_args_done_ = true;
 			node_->less_than_ = token;
 			return state_result::push<type_argument_list_state>(
-				node_.get(), ctx_);
+				&node_->type_arguments_, &node_->greater_than_, ctx_);
 		}
 	}
 
@@ -79,4 +76,12 @@ accept_result type_reference_state::accept_child(
 	// the node's type arguments directly.
 	type_args_done_ = true;
 	return accept_result::complete(std::move(node_));
+}
+
+std::optional<state_result> type_reference_state::on_eof() {
+	// Complete unless mid-name (`A.` with no following segment).
+	if (!expect_segment_ && !node_->name_.empty()) {
+		return state_result::complete(std::move(node_));
+	}
+	return std::nullopt;
 }

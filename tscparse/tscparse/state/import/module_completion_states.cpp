@@ -73,7 +73,8 @@ private:
 	state_result push_attributes() const {
 		s_->builder_->set_attributes_keyword(token_);
 		s_->mode_ = mode::awaiting_sub;
-		return state_result::push<import_attributes_state>(s_->builder_);
+		return state_result::push<import_attributes_state>(
+			&s_->builder_->attribute_entries());
 	}
 
 	after_module_spec_state* s_;

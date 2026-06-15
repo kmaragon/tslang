@@ -18,10 +18,12 @@
 
 #include "declare_state.hpp"
 #include <tsclex/tokens/constant_value_token.hpp>
+#include <tsclex/tokens/interface_token.hpp>
 #include <tsclex/tokens/module_token.hpp>
 #include <tsclex/tokens/namespace_token.hpp>
 #include <tsclex/tokens/type_token.hpp>
 #include "declare/declare_module_state.hpp"
+#include "interface_state.hpp"
 #include "namespace_state.hpp"
 #include "state_result.hpp"
 #include "type_state.hpp"
@@ -97,6 +99,10 @@ public:
 		return state_result::push<type_state>(declare_keyword_, token_);
 	}
 
+	state_result operator()(const lex::tokens::interface_token&) const {
+		return state_result::push<interface_state>(declare_keyword_, token_);
+	}
+
 	using basic_state_visitor::operator();
 
 	// TODO: Add handlers for tokens valid after `declare`:
@@ -106,7 +112,6 @@ public:
 	// - function_token -> push declare_function_state
 	// - class_token -> push declare_class_state
 	// - abstract_token -> push declare_abstract_class_state
-	// - interface_token -> push declare_interface_state
 	// - enum_token -> push declare_enum_state
 	// - global_token -> push declare_global_state
 

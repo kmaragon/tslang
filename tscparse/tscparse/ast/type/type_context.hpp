@@ -34,6 +34,31 @@ struct type_context {
 
 	/// Whether `const` type parameters are allowed (only in call/new expressions)
 	bool allows_const_type_params = false;
+
+	/// Whether conditional types (`A extends B ? C : D`) may begin at this
+	/// level; cleared while parsing the extends clause of an enclosing
+	/// conditional (Microsoft's noConditionalTypes), restored inside
+	/// parentheses
+	bool allows_conditional_types = true;
+
+	/// Whether `infer T` declarations are allowed (only within the extends
+	/// clause of a conditional type)
+	bool allows_infer = false;
+
+	/// Whether function/constructor type notation may begin here; cleared
+	/// for type operator operands (`keyof () => T` is illegal), restored
+	/// whenever a fresh type expression column starts
+	bool allows_function_types = true;
+
+	/// Set when parsing a union constituent that follows a `|`; function
+	/// and constructor type notation must be parenthesized there
+	/// (TS1385/TS1387)
+	bool in_union_member = false;
+
+	/// Set when parsing an intersection constituent that follows a `&`;
+	/// function and constructor type notation must be parenthesized there
+	/// (TS1386/TS1388)
+	bool in_intersection_member = false;
 };
 
 }  // namespace tscc::parse::ast

@@ -38,6 +38,17 @@ public:
 	type_index_signature_state(lex::token readonly_token,
 							   ast::type_context ctx);
 
+	/**
+	 * \brief Start with `[` and the key name already consumed
+	 *
+	 * Used by the member bracket dispatch once the token after the key
+	 * name (`:`) confirmed an index signature rather than a computed
+	 * property name. The chain resumes at the key-colon position.
+	 */
+	type_index_signature_state(lex::token readonly_token,
+							   lex::token open_bracket, lex::token key_name,
+							   ast::type_context ctx);
+
 	state_result process(parser& p, const lex::token& token) override;
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
 

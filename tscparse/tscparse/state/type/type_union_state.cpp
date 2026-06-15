@@ -26,18 +26,41 @@ using namespace tscc::parse::state;
 
 type_union_state::type_union_state(ast::type_context ctx) : ctx_(ctx) {}
 
+type_union_state::type_union_state(lex::token first_segment,
+								   ast::type_context ctx)
+	: ctx_(ctx), seed_(std::move(first_segment)) {}
+
+type_union_state::type_union_state(
+	std::unique_ptr<const ast::type_definition> base, ast::type_context ctx)
+	: ctx_(ctx), node_seed_(std::move(base)) {}
+
 state_result type_union_state::process_content(parser& /*p*/,
 											   const lex::token& token) {
+	// Constituents that follow a `|` may not use bare function type
+	// notation (TS1385/TS1387).
+	auto member_ctx = ctx_;
+	member_ctx.in_union_member = true;
+
 	if (!init_done_) {
 		init_done_ = true;
+		if (seed_) {
+			return state_result::push<type_intersection_state>(
+					   std::move(seed_), ctx_)
+				.reprocess();
+		}
+		if (node_seed_) {
+			return state_result::push<type_intersection_state>(
+					   std::move(node_seed_), ctx_)
+				.reprocess();
+		}
 		if (token.is<lex::tokens::bar_token>()) {
-			return state_result::push<type_intersection_state>(ctx_);
+			return state_result::push<type_intersection_state>(member_ctx);
 		}
 		return state_result::push<type_intersection_state>(ctx_).reprocess();
 	}
 
 	if (token.is<lex::tokens::bar_token>()) {
-		return state_result::push<type_intersection_state>(ctx_);
+		return state_result::push<type_intersection_state>(member_ctx);
 	}
 
 	if (members_.size() == 1) {

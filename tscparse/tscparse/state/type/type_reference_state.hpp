@@ -21,7 +21,7 @@
 #include <memory>
 #include "../../ast/type/type_context.hpp"
 #include "../../ast/type/type_reference_node.hpp"
-#include "../parser_state.hpp"
+#include "../multiline_state.hpp"
 
 namespace tscc::parse::state {
 
@@ -32,7 +32,7 @@ namespace tscc::parse::state {
  * Uses the same dot-separated identifier parsing pattern as
  * namespace_header_state.
  */
-class type_reference_state : public parser_state {
+class type_reference_state : public multiline_state {
 public:
 	explicit type_reference_state(ast::type_context ctx);
 
@@ -47,9 +47,11 @@ public:
 	 */
 	type_reference_state(lex::token first_segment, ast::type_context ctx);
 
-	state_result process(parser& p, const lex::token& token) override;
+	state_result process_content(parser& p, const lex::token& token) override;
 
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
+
+	std::optional<state_result> on_eof() override;
 
 private:
 	ast::type_context ctx_;

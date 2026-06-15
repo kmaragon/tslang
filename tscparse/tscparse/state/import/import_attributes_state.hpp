@@ -19,22 +19,25 @@
 #pragma once
 
 #include <optional>
+#include <vector>
+#include "../../ast/import_node.hpp"
 #include "../parser_state.hpp"
-#include "import_node_builder.hpp"
 
 namespace tscc::parse::state {
 
 /**
  * \brief Parser sub-state for the contents of an import attributes clause
  *
- * Entered after the parent consumes the attributes keyword (with/assert).
- * Handles the open brace, key: value pairs, commas, and close brace.
+ * Entered after the parent consumes the attributes keyword (with/assert
+ * on import statements, `with:`/`assert:` on import types). Handles the
+ * open brace, key: value pairs, commas, and close brace, appending each
+ * entry to the supplied vector.
  *
  * Completes with nullptr since no separate AST node is produced.
  */
 class import_attributes_state : public parser_state {
 public:
-	explicit import_attributes_state(import_node_builder* builder);
+	explicit import_attributes_state(std::vector<ast::import_attribute>* into);
 
 	state_result process(parser& p, const lex::token& token) override;
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
@@ -48,7 +51,7 @@ private:
 		after_value,
 	};
 
-	import_node_builder* builder_;
+	std::vector<ast::import_attribute>* into_;
 	phase phase_ = phase::expect_open_brace;
 
 	std::optional<lex::token> pending_key_;

@@ -18,8 +18,11 @@
 
 #pragma once
 
+#include <memory>
+#include <vector>
+#include <tsclex/token.hpp>
 #include "../../ast/type/type_context.hpp"
-#include "../../ast/type/type_reference_node.hpp"
+#include "../../ast/type/type_definition.hpp"
 #include "../parser_state.hpp"
 
 namespace tscc::parse::state {
@@ -29,19 +32,23 @@ namespace tscc::parse::state {
  *
  * Entered after the opening `<` has been consumed. Parses
  * comma-separated type expressions until `>` is seen.
- * Stores results directly into the parent type_reference_node.
+ * Stores results directly into the owner's argument vector and
+ * closing-bracket token slot, so any node with type arguments
+ * (type references, typeof queries, import types) can host it.
  */
 class type_argument_list_state : public parser_state {
 public:
-	type_argument_list_state(ast::type_reference_node* node,
-							 ast::type_context ctx);
+	type_argument_list_state(
+		std::vector<std::unique_ptr<const ast::type_definition>>* arguments,
+		lex::token* greater_than, ast::type_context ctx);
 
 	state_result process(parser& p, const lex::token& token) override;
 
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
 
 private:
-	ast::type_reference_node* node_;
+	std::vector<std::unique_ptr<const ast::type_definition>>* arguments_;
+	lex::token* greater_than_;
 	ast::type_context ctx_;
 	bool init_done_ = false;
 };

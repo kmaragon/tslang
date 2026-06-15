@@ -51,7 +51,8 @@ state_result type_header_state::process(parser& /*p*/,
 		if (token.is<lex::tokens::less_token>()) {
 			type_params_done_ = true;
 			node_->less_than_ = token;
-			return state_result::push<type_parameter_list_state>(node_);
+			return state_result::push<type_parameter_list_state>(
+				&node_->type_parameters_, &node_->greater_than_);
 		}
 		type_params_done_ = true;
 	}

@@ -18,6 +18,7 @@
 
 #include "parser.hpp"
 #include <cassert>
+#include <utility>
 #include <tsclex/tokens/abstract_token.hpp>
 #include <tsclex/tokens/async_token.hpp>
 #include <tsclex/tokens/comment_token.hpp>
@@ -119,13 +120,28 @@ std::unique_ptr<ast::source_file_node> parser::parse() {
 
 void parser::advance_token() {
 	if (synthetic_newline_) {
+		newline_pending_ = true;
 		synthetic_newline_.reset();
 		return;
 	}
 	if (token_iter_ != token_end_) {
+		newline_pending_ = token_iter_->is<lex::tokens::newline_token>();
 		last_location_ = token_iter_->location();
 		++token_iter_;
 	}
+}
+
+bool parser::newline_before_current() const noexcept {
+	return newline_pending_;
+}
+
+void parser::set_rebound_extends_clause(rebound_extends_clause clause) noexcept {
+	rebound_extends_clause_ = std::move(clause);
+}
+
+std::optional<parser::rebound_extends_clause>
+parser::take_rebound_extends_clause() noexcept {
+	return std::exchange(rebound_extends_clause_, std::nullopt);
 }
 
 const lex::token& parser::current_token() const {

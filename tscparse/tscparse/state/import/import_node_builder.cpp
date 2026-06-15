@@ -67,12 +67,9 @@ void import_node_builder::set_attributes_keyword(lex::token tok) {
 	node_->ensure_attributes().keyword = std::move(tok);
 }
 
-void import_node_builder::add_attribute(lex::token key, lex::token value) {
-	detail::normalize_identifier(key);
-	ast::import_attribute attr;
-	attr.key_ = std::move(key);
-	attr.value_ = std::move(value);
-	node_->ensure_attributes().entries.emplace_back(std::move(attr));
+std::vector<tscc::parse::ast::import_attribute>&
+import_node_builder::attribute_entries() {
+	return node_->ensure_attributes().entries;
 }
 
 void import_node_builder::set_equals_name(lex::token tok) {

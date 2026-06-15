@@ -53,10 +53,19 @@ private:
 /**
  * \brief Dispatches an object type member based on its first tokens
  *
- * Handles optional `readonly`, then dispatches on the next token:
- *   `[` → index signature
- *   name-like → property signature
- *   `(`, `new`, `get`, `set` → TODO (not yet implemented)
+ * Dispatch:
+ *   `[` → index signature, entity-name computed name (`[Symbol.iterator]`),
+ *         or literal computed name (`["key"]`, `[0]`); general expression
+ *         computed names (`[expr]`) await the expression grammar
+ *   `(`, `<` → call signature
+ *   `new` / `get` / `set` → construct/accessor (or property so named)
+ *   name-like (identifiers, literals, any keyword) → property/method
+ *
+ * Modifier keywords (`readonly`, `public`, `static`, ...) are captured
+ * and resolved against the following token: a member continuation
+ * (`:`, `?`, `(`, `<`, separators) means the keyword was the property
+ * name; anything else makes it a modifier — `readonly` is kept, the
+ * class-only ones are TS1070, and duplicates are TS1030.
  */
 class type_object_member_state : public parser_state {
 public:
@@ -68,6 +77,7 @@ public:
 private:
 	ast::type_context ctx_;
 	lex::token readonly_;
+	lex::token pending_modifier_;
 
 	class visitor;
 };

@@ -68,6 +68,35 @@ inline bool can_be_specifier_name(const lex::token& token) {
 }
 
 /**
+ * \brief Check if a token can serve as a property name
+ *
+ * TypeScript property names admit identifiers, string and numeric
+ * literals, and every keyword (`{ type: T }`, `{ if(): void }`).
+ * Computed property names (`[expr]`) are handled separately at the
+ * member dispatch level, not here.
+ */
+[[nodiscard]] bool can_be_property_name(const lex::token& token);
+
+/**
+ * \brief Check if a token is a private identifier (`#name`)
+ *
+ * The lexer scans `#` followed by an identifier into a single
+ * identifier_token whose name keeps the leading `#`, mirroring
+ * Microsoft's PrivateIdentifier scanner token.
+ */
+inline bool is_private_identifier(const lex::token& token) {
+	struct visitor {
+		bool operator()(const lex::tokens::identifier_token& id) const {
+			return !id.id().empty() && id.id().front() == '#';
+		}
+		bool operator()(const lex::tokens::basic_token&) const {
+			return false;
+		}
+	};
+	return token.visit(visitor{});
+}
+
+/**
  * \brief Normalize a contextual keyword token to an identifier_token
  *
  * If the token is a contextual keyword that can serve as an identifier

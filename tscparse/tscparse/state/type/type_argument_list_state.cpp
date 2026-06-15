@@ -28,8 +28,9 @@ using namespace tscc;
 using namespace tscc::parse::state;
 
 type_argument_list_state::type_argument_list_state(
-	ast::type_reference_node* node, ast::type_context ctx)
-	: node_(node), ctx_(ctx) {}
+	std::vector<std::unique_ptr<const ast::type_definition>>* arguments,
+	lex::token* greater_than, ast::type_context ctx)
+	: arguments_(arguments), greater_than_(greater_than), ctx_(ctx) {}
 
 state_result type_argument_list_state::process(parser& /*p*/,
 											   const lex::token& token) {
@@ -45,7 +46,7 @@ state_result type_argument_list_state::process(parser& /*p*/,
 	}
 
 	if (token.is<lex::tokens::greater_token>()) {
-		node_->greater_than_ = token;
+		*greater_than_ = token;
 		return state_result::complete(nullptr);
 	}
 
@@ -55,8 +56,7 @@ state_result type_argument_list_state::process(parser& /*p*/,
 
 accept_result type_argument_list_state::accept_child(
 	std::unique_ptr<ast::ast_node> child) {
-	node_->type_arguments_.emplace_back(
-		std::unique_ptr<const ast::type_definition>(
-			static_cast<const ast::type_definition*>(child.release())));
+	arguments_->emplace_back(std::unique_ptr<const ast::type_definition>(
+		static_cast<const ast::type_definition*>(child.release())));
 	return accept_result::stay();
 }

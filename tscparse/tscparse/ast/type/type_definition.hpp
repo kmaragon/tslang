@@ -21,6 +21,10 @@
 #include <cstdint>
 #include "../ast_node.hpp"
 
+namespace tscc::parse::state {
+class type_paren_or_function_state;
+}
+
 namespace tscc::parse::ast {
 
 /**
@@ -45,6 +49,14 @@ public:
 		intersection,
 		object,
 		tuple,
+		query,
+		import_type,
+		type_operator,
+		conditional,
+		infer,
+		function_type,
+		constructor_type,
+		predicate,
 	};
 
 	~type_definition() override = default;
@@ -58,8 +70,23 @@ public:
 	 */
 	[[nodiscard]] virtual type_definition::kind type_kind() const noexcept = 0;
 
+	/**
+	 * \brief Whether this type was written inside parentheses
+	 *
+	 * Parenthesized types have no dedicated node; the wrapper is recorded
+	 * here instead. Grammar rules that distinguish literal forms from
+	 * parenthesized ones (e.g. `readonly` requiring an array or tuple
+	 * *literal* type, TS1354) consult this flag.
+	 */
+	[[nodiscard]] bool parenthesized() const noexcept { return parenthesized_; }
+
 protected:
 	type_definition() = default;
+
+private:
+	friend class state::type_paren_or_function_state;
+
+	bool parenthesized_ = false;
 };
 
 }  // namespace tscc::parse::ast

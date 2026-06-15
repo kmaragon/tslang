@@ -19,33 +19,51 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 #include <tsclex/token.hpp>
+#include "../../ast/parameter_node.hpp"
 #include "../../ast/type/type_context.hpp"
-#include "../../ast/type/type_definition.hpp"
 #include "../parser_state.hpp"
 
 namespace tscc::parse::state {
 
 /**
- * \brief Parses parenthesized type expressions `(T)`
+ * \brief Parses a signature parameter list `(a: T, b?: U, ...rest: V[])`
  *
- * Consumes `(`, parses the inner type expression, expects `)`, and
- * completes with the inner type directly (no wrapper node).
- * Phase 3 will add disambiguation with function types `(a: A) => B`.
+ * Entered after the opening `(` has been consumed. Pushes
+ * parameter_state for each entry; allows an empty list and a trailing
+ * comma. Stores results into the owner's parameter vector and
+ * closing-paren token slot, then completes with nullptr.
  */
-class type_paren_state : public parser_state {
+class parameter_list_state : public parser_state {
 public:
-	type_paren_state(lex::token open_paren, ast::type_context ctx);
+	parameter_list_state(
+		std::vector<std::unique_ptr<const ast::parameter_node>>* parameters,
+		lex::token* close_paren, ast::type_context ctx);
+
+	/**
+	 * \brief Start with the first parameter's name already consumed
+	 *
+	 * Used by type_paren_or_function_state when an identifier was
+	 * captured before paren-vs-function-type disambiguation resolved
+	 * to a function type.
+	 */
+	parameter_list_state(
+		std::vector<std::unique_ptr<const ast::parameter_node>>* parameters,
+		lex::token* close_paren, lex::token first_name,
+		ast::type_context ctx);
 
 	state_result process(parser& p, const lex::token& token) override;
 
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
 
 private:
-	lex::token open_paren_;
+	std::vector<std::unique_ptr<const ast::parameter_node>>* parameters_;
+	lex::token* close_paren_;
 	ast::type_context ctx_;
+	lex::token first_name_;
 	bool init_done_ = false;
-	std::unique_ptr<const ast::type_definition> inner_;
+	bool need_separator_ = false;
 };
 
 }  // namespace tscc::parse::state

@@ -37,11 +37,21 @@ public:
 	explicit type_postfix_state(ast::type_context ctx);
 
 	/**
+	 * \brief Start with an already-consumed first identifier
+	 *
+	 * Used when a caller has consumed an identifier as lookahead (e.g.
+	 * tuple element label disambiguation) and determined it begins a
+	 * type reference. The base is parsed via a pre-seeded
+	 * type_reference_state instead of the primary level.
+	 */
+	type_postfix_state(lex::token first_segment, ast::type_context ctx);
+
+	/**
 	 * \brief Start with a pre-built base type
 	 *
-	 * Used when a caller has already parsed the base type (e.g. via a
-	 * pre-seeded type_reference_state for tuple-element label
-	 * disambiguation) and wants postfix wrapping applied.
+	 * Used when a caller has already constructed the base node (e.g.
+	 * paren-vs-function disambiguation) and wants postfix wrapping and
+	 * the rest of the ladder applied.
 	 */
 	type_postfix_state(std::unique_ptr<const ast::type_definition> base,
 					   ast::type_context ctx);
@@ -54,6 +64,7 @@ public:
 
 private:
 	ast::type_context ctx_;
+	lex::token seed_;
 	bool init_done_ = false;
 	std::unique_ptr<const ast::type_definition> base_;
 	lex::token open_bracket_;

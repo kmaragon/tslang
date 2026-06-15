@@ -21,20 +21,38 @@
 #include <tsclex/tokens/comma_token.hpp>
 #include <tsclex/tokens/constant_value_token.hpp>
 #include <tsclex/tokens/default_token.hpp>
+#include <tsclex/tokens/abstract_token.hpp>
+#include <tsclex/tokens/async_token.hpp>
+#include <tsclex/tokens/colon_token.hpp>
+#include <tsclex/tokens/declare_token.hpp>
+#include <tsclex/tokens/export_token.hpp>
 #include <tsclex/tokens/get_token.hpp>
 #include <tsclex/tokens/identifier_token.hpp>
+#include <tsclex/tokens/less_token.hpp>
 #include <tsclex/tokens/new_token.hpp>
 #include <tsclex/tokens/newline_token.hpp>
 #include <tsclex/tokens/open_bracket_token.hpp>
 #include <tsclex/tokens/open_paren_token.hpp>
+#include <tsclex/tokens/override_token.hpp>
+#include <tsclex/tokens/private_token.hpp>
+#include <tsclex/tokens/protected_token.hpp>
+#include <tsclex/tokens/public_token.hpp>
+#include <tsclex/tokens/question_token.hpp>
 #include <tsclex/tokens/readonly_token.hpp>
 #include <tsclex/tokens/semicolon_token.hpp>
 #include <tsclex/tokens/set_token.hpp>
+#include <tsclex/tokens/static_token.hpp>
 #include "../../ast/type/type_member_node.hpp"
 #include "../../error/expected_token.hpp"
+#include "../../error/modifier_already_seen.hpp"
+#include "../../error/modifier_cannot_appear_on_type_member.hpp"
+#include "../../error/private_identifiers_not_allowed_outside_class_bodies.hpp"
+#include "../../error/property_or_signature_expected.hpp"
 #include "../state_result.hpp"
+#include "../token_helpers.hpp"
 #include "type_index_signature_state.hpp"
 #include "type_property_signature_state.hpp"
+#include "type_signature_states.hpp"
 
 using namespace tscc::parse::state;
 
@@ -74,20 +92,51 @@ public:
 		: basic_state_visitor(s, loc), s_(s), token_(token) {}
 
 	state_result operator()(const lex::tokens::readonly_token&) const {
-		if (s_->readonly_) {
-			throw expected_token(location, "member signature",
-								 token_->to_string());
-		}
-		s_->readonly_ = token_;
-		return state_result::stay();
+		return capture_modifier();
+	}
+	state_result operator()(const lex::tokens::public_token&) const {
+		return capture_modifier();
+	}
+	state_result operator()(const lex::tokens::private_token&) const {
+		return capture_modifier();
+	}
+	state_result operator()(const lex::tokens::protected_token&) const {
+		return capture_modifier();
+	}
+	state_result operator()(const lex::tokens::static_token&) const {
+		return capture_modifier();
+	}
+	state_result operator()(const lex::tokens::export_token&) const {
+		return capture_modifier();
+	}
+	state_result operator()(const lex::tokens::declare_token&) const {
+		return capture_modifier();
+	}
+	state_result operator()(const lex::tokens::abstract_token&) const {
+		return capture_modifier();
+	}
+	state_result operator()(const lex::tokens::async_token&) const {
+		return capture_modifier();
+	}
+	state_result operator()(const lex::tokens::override_token&) const {
+		return capture_modifier();
 	}
 
 	state_result operator()(const lex::tokens::open_bracket_token&) const {
-		return state_result::push<type_index_signature_state>(
-			std::move(s_->readonly_), s_->ctx_).reprocess();
+		// Index signature or computed property name — disambiguated by
+		// the tokens after the `[`.
+		return state_result::push<member_computed_or_index_state>(
+			token_, std::move(s_->readonly_), s_->ctx_);
 	}
 
 	state_result operator()(const lex::tokens::identifier_token&) const {
+		// Private names are class-only; reject rather than parse them as
+		// ordinary property names. (Accessor names are deliberately not
+		// guarded: Microsoft parses `{ get #x(): T }` without complaint.)
+		if (detail::is_private_identifier(token_)) {
+			throw private_identifiers_not_allowed_outside_class_bodies(
+				location);
+		}
 		return dispatch_property();
 	}
 	state_result operator()(const lex::tokens::constant_value_token&) const {
@@ -97,49 +146,49 @@ public:
 		return dispatch_property();
 	}
 
-	// TODO: call signature — `(params): T`
-	[[noreturn]] state_result operator()(
-		const lex::tokens::open_paren_token&) const {
-		throw expected_token(location,
-							 "property or index signature "
-							 "(call signatures not yet supported)",
-							 token_->to_string());
+	state_result operator()(const lex::tokens::open_paren_token&) const {
+		// Call signature `(params): T` — readonly on it is TS1024,
+		// thrown by the signature state.
+		return state_result::push<type_call_signature_state>(
+				   std::move(s_->readonly_), s_->ctx_)
+			.reprocess();
+	}
+	state_result operator()(const lex::tokens::less_token&) const {
+		// Generic call signature `<T>(params): T`.
+		return state_result::push<type_call_signature_state>(
+				   std::move(s_->readonly_), s_->ctx_)
+			.reprocess();
 	}
 
-	// TODO: construct signature — `new (params): T`
-	[[noreturn]] state_result operator()(
-		const lex::tokens::new_token&) const {
-		throw expected_token(location,
-							 "property or index signature "
-							 "(construct signatures not yet supported)",
-							 token_->to_string());
+	state_result operator()(const lex::tokens::new_token&) const {
+		// Construct signature `new (params): T`, or a property named
+		// `new` — the signature state disambiguates on the next token.
+		return state_result::push<type_construct_signature_state>(
+			token_, std::move(s_->readonly_), s_->ctx_);
 	}
 
-	// TODO: accessor signature — `get name(): T` / `set name(v: T)`
-	[[noreturn]] state_result operator()(
-		const lex::tokens::get_token&) const {
-		throw expected_token(location,
-							 "property or index signature "
-							 "(accessor signatures not yet supported)",
-							 token_->to_string());
+	state_result operator()(const lex::tokens::get_token&) const {
+		return dispatch_accessor();
 	}
-	[[noreturn]] state_result operator()(
-		const lex::tokens::set_token&) const {
-		throw expected_token(location,
-							 "property or index signature "
-							 "(accessor signatures not yet supported)",
-							 token_->to_string());
+	state_result operator()(const lex::tokens::set_token&) const {
+		return dispatch_accessor();
 	}
 
-	// TODO: method signature — `name(params): T`. This overlaps with
-	// property signatures on the first token; disambiguated by the
-	// token after the name (`(` → method, `?`/`:` → property). Not
-	// supported yet.
+	// TODO: computed property names over general expressions
+	// (`[foo()]: T`) — member_computed_or_index_state covers the
+	// entity-name and literal sub-forms; the rest await the expression
+	// grammar (Microsoft parses any assignment expression and rejects
+	// non-literal-typed names with TS1169 at check time; a computed
+	// `[#x]` reports TS1170 before TS18016 there too).
 
-	[[noreturn]] state_result operator()(
-		const lex::tokens::basic_token&) const {
-		throw expected_token(location, "member signature",
-							 token_->to_string());
+	state_result operator()(const lex::tokens::basic_token&) const {
+		// Any remaining keyword is a property/method name
+		// (`{ type: T }`, `{ if(): void }`).
+		if (detail::can_be_property_name(token_)) {
+			return state_result::push<type_property_signature_state>(
+				token_, std::move(s_->readonly_), s_->ctx_);
+		}
+		throw property_or_signature_expected(location);
 	}
 
 	using basic_state_visitor::operator();
@@ -148,6 +197,21 @@ private:
 	state_result dispatch_property() const {
 		return state_result::push<type_property_signature_state>(
 			std::move(s_->readonly_), s_->ctx_).reprocess();
+	}
+
+	state_result dispatch_accessor() const {
+		// Accessor signature `get name(): T` / `set name(v: T)`, or a
+		// property named `get`/`set` — the signature state disambiguates
+		// on the next token.
+		return state_result::push<type_accessor_signature_state>(
+			token_, std::move(s_->readonly_), s_->ctx_);
+	}
+
+	state_result capture_modifier() const {
+		// Modifier keywords double as property names; the next token
+		// resolves which (handled by the owning state's process).
+		s_->pending_modifier_ = token_;
+		return state_result::stay();
 	}
 
 	type_object_member_state* s_;
@@ -159,6 +223,41 @@ type_object_member_state::type_object_member_state(ast::type_context ctx)
 
 state_result type_object_member_state::process(parser& /*p*/,
 											   const lex::token& token) {
+	if (pending_modifier_) {
+		// A member continuation right after the captured keyword means
+		// it was the property name (`{ readonly: T }`, `{ static(): T }`,
+		// `{ public }`).
+		if (token.is<lex::tokens::colon_token>() ||
+			token.is<lex::tokens::question_token>() ||
+			token.is<lex::tokens::open_paren_token>() ||
+			token.is<lex::tokens::less_token>() ||
+			token.is<lex::tokens::semicolon_token>() ||
+			token.is<lex::tokens::comma_token>() ||
+			token.is<lex::tokens::close_brace_token>() ||
+			token.is<lex::tokens::newline_token>()) {
+			lex::token name = std::move(pending_modifier_);
+			pending_modifier_ = lex::token{};
+			return state_result::push<type_property_signature_state>(
+					   std::move(name), std::move(readonly_), ctx_)
+				.reprocess();
+		}
+
+		// Otherwise the keyword modifies the member that follows. Only
+		// `readonly` is legal on type members; the class-only modifiers
+		// are TS1070.
+		if (pending_modifier_.is<lex::tokens::readonly_token>()) {
+			if (readonly_) {
+				throw modifier_already_seen(pending_modifier_.location(),
+											pending_modifier_->to_string());
+			}
+			readonly_ = std::move(pending_modifier_);
+			pending_modifier_ = lex::token{};
+			return state_result::stay().reprocess();
+		}
+		throw modifier_cannot_appear_on_type_member(
+			pending_modifier_.location(), pending_modifier_->to_string());
+	}
+
 	return token.visit(visitor{this, token.location(), token});
 }
 

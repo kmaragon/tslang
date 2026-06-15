@@ -25,6 +25,7 @@
 #include <vector>
 #include "ast/ast_node.hpp"
 #include "ast/source_file_node.hpp"
+#include "ast/type/type_definition.hpp"
 #include "parser_observer.hpp"
 #include "state/parser_state.hpp"
 #include "state/state_result.hpp"
@@ -67,6 +68,44 @@ public:
 	 */
 	std::unique_ptr<ast::source_file_node> parse();
 
+	/**
+	 * \brief Whether a line break occurred before the token being processed
+	 *
+	 * True when at least one newline token was consumed since the last
+	 * non-newline token. States use this for grammar rules that are
+	 * line-break sensitive (e.g. no line break is permitted before the
+	 * `extends` of a conditional type).
+	 */
+	[[nodiscard]] bool newline_before_current() const noexcept;
+
+	/**
+	 * \brief A re-bound `extends` clause handed off by an infer constraint
+	 *
+	 * When `infer U extends V` is followed by `?` in a context where
+	 * conditional types are allowed, Microsoft rewinds the constraint
+	 * tryParse so that `extends V` re-binds as the extends clause of the
+	 * enclosing conditional. Both readings consume identical tokens, so
+	 * this parser performs the re-bind structurally instead of rewinding:
+	 * infer_type_state deposits the clause here and completes bare, and
+	 * the enclosing type_expression_state collects it while the `?` that
+	 * triggered the re-bind travels up the completion chain.
+	 */
+	struct rebound_extends_clause {
+		lex::token keyword;
+		std::unique_ptr<const ast::type_definition> type;
+	};
+
+	/**
+	 * \brief Deposit a re-bound extends clause (see rebound_extends_clause)
+	 */
+	void set_rebound_extends_clause(rebound_extends_clause clause) noexcept;
+
+	/**
+	 * \brief Take the pending re-bound extends clause, if any
+	 */
+	[[nodiscard]] std::optional<rebound_extends_clause>
+	take_rebound_extends_clause() noexcept;
+
 private:
 	static parser_observer* observer_;
 
@@ -78,6 +117,8 @@ private:
 	lex::source_location
 		last_location_;	 // Track last valid location for EOF errors
 	std::optional<lex::token> synthetic_newline_;
+	std::optional<rebound_extends_clause> rebound_extends_clause_;
+	bool newline_pending_ = false;
 	std::vector<std::unique_ptr<state::parser_state>> state_stack_;
 
 	// Internal: advance token iterator

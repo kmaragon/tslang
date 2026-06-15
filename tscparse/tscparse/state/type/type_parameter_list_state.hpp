@@ -18,7 +18,10 @@
 
 #pragma once
 
-#include "../../ast/type_node.hpp"
+#include <memory>
+#include <vector>
+#include <tsclex/token.hpp>
+#include "../../ast/type/type_parameter_node.hpp"
 #include "../parser_state.hpp"
 
 namespace tscc::parse::state {
@@ -29,18 +32,24 @@ namespace tscc::parse::state {
  * Entered after the opening `<` has been consumed. Pushes
  * type_parameter_state for each parameter. Expects `,` between
  * parameters and `>` to close. Stores results directly into the
- * type_node.
+ * owner's parameter vector and closing-bracket token slot, so any
+ * declaration with type parameters (type aliases, interfaces, and
+ * later functions/classes) can host it.
  */
 class type_parameter_list_state : public parser_state {
 public:
-	explicit type_parameter_list_state(ast::type_node* node);
+	type_parameter_list_state(
+		std::vector<std::unique_ptr<const ast::type_parameter_node>>*
+			parameters,
+		lex::token* greater_than);
 
 	state_result process(parser& p, const lex::token& token) override;
 
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
 
 private:
-	ast::type_node* node_;
+	std::vector<std::unique_ptr<const ast::type_parameter_node>>* parameters_;
+	lex::token* greater_than_;
 	bool init_done_ = false;
 };
 

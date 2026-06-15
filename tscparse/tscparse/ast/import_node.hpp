@@ -28,6 +28,7 @@
 #include "qualified_name.hpp"
 
 namespace tscc::parse::state {
+class import_attributes_state;
 class import_node_builder;
 }
 
@@ -40,6 +41,7 @@ namespace tscc::parse::ast {
  * The key is normalized to identifier_token when it was a contextual keyword.
  */
 class import_attribute {
+	friend class state::import_attributes_state;
 	friend class state::import_node_builder;
 
 	lex::token key_;
@@ -47,9 +49,10 @@ class import_attribute {
 
 public:
 	/**
-	 * \brief Get the attribute key (always normalized identifier)
+	 * \brief Get the attribute key (a normalized identifier or a string
+	 *        literal, e.g. `"resolution-mode"`)
 	 */
-	[[nodiscard]] lexeme<std::string_view> key() const;
+	[[nodiscard]] lexeme<std::string> key() const;
 
 	/**
 	 * \brief Get the attribute value (always string literal)

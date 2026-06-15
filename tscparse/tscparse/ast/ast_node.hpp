@@ -56,6 +56,8 @@ public:
 		named_export      = exportable_flag | 9,
 		type_member     = 10,
 		tuple_element   = 12,
+		interface_kind  = exportable_flag | 13,
+		parameter       = 14,
 	};
 
 	/**

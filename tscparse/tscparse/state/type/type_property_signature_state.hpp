@@ -38,6 +38,31 @@ public:
 	type_property_signature_state(lex::token readonly_token,
 								   ast::type_context ctx);
 
+	/**
+	 * \brief Start with an already-consumed property name
+	 *
+	 * Used when a keyword that doubles as a member-position keyword
+	 * (`new`, `get`, `set`, `readonly`) turned out to be the property
+	 * name itself; the chain resumes at the question-mark position.
+	 */
+	type_property_signature_state(lex::token name, lex::token readonly_token,
+								  ast::type_context ctx);
+
+	/**
+	 * \brief Start with an already-consumed computed property name
+	 *
+	 * For entity names (`[A.B]`) the qualified name carries the
+	 * segments; for literal names (`["s"]`, `[0]`) the literal token is
+	 * passed as \p literal_name and the qualified name is empty. The
+	 * chain resumes at the question-mark position.
+	 */
+	type_property_signature_state(lex::token open_bracket,
+								  ast::qualified_name computed_name,
+								  lex::token literal_name,
+								  lex::token close_bracket,
+								  lex::token readonly_token,
+								  ast::type_context ctx);
+
 	state_result process(parser& p, const lex::token& token) override;
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
 

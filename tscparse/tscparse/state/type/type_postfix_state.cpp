@@ -21,21 +21,32 @@
 #include <tsclex/tokens/open_bracket_token.hpp>
 #include "../../ast/type/array_type_node.hpp"
 #include "../../error/expected_token.hpp"
+#include "../../parser.hpp"
 #include "../state_result.hpp"
 #include "type_primary_state.hpp"
+#include "type_reference_state.hpp"
 
 using namespace tscc::parse::state;
 
 type_postfix_state::type_postfix_state(ast::type_context ctx) : ctx_(ctx) {}
 
+type_postfix_state::type_postfix_state(lex::token first_segment,
+									   ast::type_context ctx)
+	: ctx_(ctx), seed_(std::move(first_segment)) {}
+
 type_postfix_state::type_postfix_state(
 	std::unique_ptr<const ast::type_definition> base, ast::type_context ctx)
 	: ctx_(ctx), init_done_(true), base_(std::move(base)) {}
 
-state_result type_postfix_state::process_content(parser& /*p*/,
+state_result type_postfix_state::process_content(parser& p,
 												 const lex::token& token) {
 	if (!init_done_) {
 		init_done_ = true;
+		if (seed_) {
+			return state_result::push<type_reference_state>(std::move(seed_),
+															ctx_)
+				.reprocess();
+		}
 		return state_result::push<type_primary_state>(ctx_).reprocess();
 	}
 
@@ -53,7 +64,11 @@ state_result type_postfix_state::process_content(parser& /*p*/,
 		throw expected_token(token.location(), "']'", token->to_string());
 	}
 
-	if (token.is<lex::tokens::open_bracket_token>()) {
+	if (token.is<lex::tokens::open_bracket_token>() &&
+		!p.newline_before_current()) {
+		// Postfix suffixes only bind on the same line (Microsoft exits
+		// the postfix loop on a preceding line break) — `T\n[...]` is a
+		// new construct, not an array/indexed suffix.
 		open_bracket_ = token;
 		return state_result::stay();
 	}

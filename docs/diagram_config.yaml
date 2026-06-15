@@ -8,4 +8,4 @@ depth: 2
 overrides:
   module_scope_state:
     pattern: "module_scope_*"
-    depth: 4
+    depth: 3

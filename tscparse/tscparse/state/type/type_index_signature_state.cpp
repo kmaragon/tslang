@@ -38,12 +38,27 @@ type_index_signature_state::type_index_signature_state(
 	}
 }
 
+type_index_signature_state::type_index_signature_state(
+	lex::token readonly_token, lex::token open_bracket, lex::token key_name,
+	ast::type_context ctx)
+	: node_(std::make_unique<ast::index_signature_node>()), ctx_(ctx) {
+	if (readonly_token) {
+		node_->readonly_ = std::move(readonly_token);
+	}
+	node_->open_bracket_ = std::move(open_bracket);
+	node_->key_name_ = std::move(key_name);
+}
+
 state_result type_index_signature_state::process(parser& /*p*/,
 												 const lex::token& token) {
 	if (token.is<lex::tokens::newline_token>()) return state_result::stay();
 
 	if (!started_) {
 		started_ = true;
+		if (node_->open_bracket_) {
+			return state_result::push<index_signature_key_colon_state>(this)
+				.reprocess();
+		}
 		return state_result::push<index_signature_open_bracket_state>(this)
 			.reprocess();
 	}

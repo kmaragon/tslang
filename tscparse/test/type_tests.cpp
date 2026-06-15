@@ -18,42 +18,78 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <tsclex/tokens/any_token.hpp>
+#include <tsclex/tokens/assert_token.hpp>
 #include <tsclex/tokens/bigint_token.hpp>
 #include <tsclex/tokens/boolean_token.hpp>
 #include <tsclex/tokens/constant_value_token.hpp>
 #include <tsclex/tokens/declare_token.hpp>
+#include <tsclex/tokens/extends_token.hpp>
 #include <tsclex/tokens/false_token.hpp>
 #include <tsclex/tokens/identifier_token.hpp>
+#include <tsclex/tokens/infer_token.hpp>
+#include <tsclex/tokens/import_token.hpp>
+#include <tsclex/tokens/keyof_token.hpp>
 #include <tsclex/tokens/minus_token.hpp>
 #include <tsclex/tokens/never_token.hpp>
 #include <tsclex/tokens/null_token.hpp>
 #include <tsclex/tokens/number_token.hpp>
 #include <tsclex/tokens/object_token.hpp>
+#include <tsclex/tokens/readonly_token.hpp>
 #include <tsclex/tokens/string_token.hpp>
 #include <tsclex/tokens/symbol_token.hpp>
 #include <tsclex/tokens/this_token.hpp>
 #include <tsclex/tokens/true_token.hpp>
 #include <tsclex/tokens/type_token.hpp>
+#include <tsclex/tokens/typeof_token.hpp>
 #include <tsclex/tokens/undefined_token.hpp>
+#include <tsclex/tokens/unique_token.hpp>
 #include <tsclex/tokens/unknown_token.hpp>
 #include <tsclex/tokens/void_token.hpp>
+#include <tsclex/tokens/with_token.hpp>
 #include <tscparse/ast/type_node.hpp>
 #include <tscparse/ast/type/keyword_type_node.hpp>
 #include <tscparse/ast/type/literal_type_node.hpp>
+#include <tscparse/ast/type/accessor_signature_node.hpp>
 #include <tscparse/ast/type/array_type_node.hpp>
+#include <tscparse/ast/type/call_signature_node.hpp>
+#include <tscparse/ast/type/construct_signature_node.hpp>
+#include <tscparse/ast/type/method_signature_node.hpp>
 #include <tscparse/ast/type/union_type_node.hpp>
 #include <tscparse/ast/type/intersection_type_node.hpp>
 
+#include <tscparse/ast/type/import_type_node.hpp>
+#include <tscparse/ast/type/conditional_type_node.hpp>
+#include <tscparse/ast/type/constructor_type_node.hpp>
+#include <tscparse/ast/type/function_type_node.hpp>
 #include <tscparse/ast/type/index_signature_node.hpp>
+#include <tscparse/ast/type/infer_type_node.hpp>
 #include <tscparse/ast/type/object_type_node.hpp>
 #include <tscparse/ast/type/property_signature_node.hpp>
 #include <tscparse/ast/type/this_type_node.hpp>
 #include <tscparse/ast/type/tuple_element_node.hpp>
 #include <tscparse/ast/type/tuple_type_node.hpp>
+#include <tscparse/ast/type/type_operator_node.hpp>
+#include <tscparse/ast/type/type_query_node.hpp>
 #include <tscparse/ast/type/type_reference_node.hpp>
 #include <tscparse/ast/namespace_node.hpp>
 #include <tscparse/ast/declare_module_node.hpp>
+#include <tscparse/error/constructor_type_must_be_parenthesized_in_intersection.hpp>
+#include <tscparse/error/constructor_type_must_be_parenthesized_in_union.hpp>
+#include <tscparse/error/declaration_or_statement_expected.hpp>
 #include <tscparse/error/expected_token.hpp>
+#include <tscparse/error/function_type_must_be_parenthesized_in_intersection.hpp>
+#include <tscparse/error/function_type_must_be_parenthesized_in_union.hpp>
+#include <tscparse/error/get_accessor_cannot_have_parameters.hpp>
+#include <tscparse/error/infer_only_in_conditional_extends.hpp>
+#include <tscparse/error/labeled_tuple_element_question_after_type.hpp>
+#include <tscparse/error/private_identifiers_cannot_be_used_as_parameters.hpp>
+#include <tscparse/error/private_identifiers_not_allowed_outside_class_bodies.hpp>
+#include <tscparse/error/readonly_only_on_array_and_tuple_types.hpp>
+#include <tscparse/error/readonly_only_on_property_or_index.hpp>
+#include <tscparse/error/rest_element_type_must_be_array.hpp>
+#include <tscparse/error/set_accessor_cannot_have_return_type.hpp>
+#include <tscparse/error/set_accessor_must_have_one_parameter.hpp>
+#include <tscparse/error/tuple_member_cannot_be_optional_and_rest.hpp>
 #include <tscparse/error/unexpected_end_of_text.hpp>
 #include "test_helpers.hpp"
 
@@ -385,6 +421,1041 @@ TEST_CASE("type alias", "[parser][type]") {
 					ref->type_arguments()[0].get());
 			REQUIRE(arg != nullptr);
 			REQUIRE(arg->keyword().is<tscc::lex::tokens::number_token>());
+		}
+
+		SECTION("ASI — type T = Foo") {
+			auto* ref =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&parse_type_alias("type T = Foo").type());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->name().size() == 1);
+			REQUIRE(ref->name()[0].value() == "Foo");
+			REQUIRE(ref->type_arguments().empty());
+		}
+	}
+
+	SECTION("typeof query RHS") {
+		SECTION("type T = typeof x;") {
+			auto& node = parse_type_alias("type T = typeof x;");
+
+			REQUIRE(node.name().value() == "T");
+
+			auto* query =
+				dynamic_cast<const tscc::parse::ast::type_query_node*>(
+					&node.type());
+			REQUIRE(query != nullptr);
+			REQUIRE(query->typeof_keyword()
+						.is<tscc::lex::tokens::typeof_token>());
+			REQUIRE(query->typeof_keyword().location().line() == 0);
+			REQUIRE(query->typeof_keyword().location().column() == 9);
+			REQUIRE(query->expr_name().size() == 1);
+			REQUIRE(query->expr_name()[0]
+						->is<tscc::lex::tokens::identifier_token>());
+			REQUIRE(query->expr_name()[0].value() == "x");
+			REQUIRE(query->type_arguments().empty());
+		}
+
+		SECTION("type T = typeof A.B.C;") {
+			auto* query =
+				dynamic_cast<const tscc::parse::ast::type_query_node*>(
+					&parse_type_alias("type T = typeof A.B.C;").type());
+			REQUIRE(query != nullptr);
+			REQUIRE(query->expr_name().size() == 3);
+			REQUIRE(query->expr_name()[0].value() == "A");
+			REQUIRE(query->expr_name()[1].value() == "B");
+			REQUIRE(query->expr_name()[2].value() == "C");
+			REQUIRE(query->type_arguments().empty());
+		}
+
+		SECTION("type T = typeof X<string>;") {
+			auto* query =
+				dynamic_cast<const tscc::parse::ast::type_query_node*>(
+					&parse_type_alias("type T = typeof X<string>;").type());
+			REQUIRE(query != nullptr);
+			REQUIRE(query->expr_name().size() == 1);
+			REQUIRE(query->expr_name()[0].value() == "X");
+			REQUIRE(query->type_arguments().size() == 1);
+
+			auto* arg =
+				dynamic_cast<const tscc::parse::ast::keyword_type_node*>(
+					query->type_arguments()[0].get());
+			REQUIRE(arg != nullptr);
+			REQUIRE(arg->keyword().is<tscc::lex::tokens::string_token>());
+		}
+
+		SECTION("type T = typeof A.B<string, number>;") {
+			auto* query =
+				dynamic_cast<const tscc::parse::ast::type_query_node*>(
+					&parse_type_alias("type T = typeof A.B<string, number>;")
+						 .type());
+			REQUIRE(query != nullptr);
+			REQUIRE(query->expr_name().size() == 2);
+			REQUIRE(query->expr_name()[0].value() == "A");
+			REQUIRE(query->expr_name()[1].value() == "B");
+			REQUIRE(query->type_arguments().size() == 2);
+
+			auto* arg0 =
+				dynamic_cast<const tscc::parse::ast::keyword_type_node*>(
+					query->type_arguments()[0].get());
+			REQUIRE(arg0 != nullptr);
+			REQUIRE(arg0->keyword().is<tscc::lex::tokens::string_token>());
+
+			auto* arg1 =
+				dynamic_cast<const tscc::parse::ast::keyword_type_node*>(
+					query->type_arguments()[1].get());
+			REQUIRE(arg1 != nullptr);
+			REQUIRE(arg1->keyword().is<tscc::lex::tokens::number_token>());
+		}
+
+		SECTION("type T = typeof x[];") {
+			auto* arr =
+				dynamic_cast<const tscc::parse::ast::array_type_node*>(
+					&parse_type_alias("type T = typeof x[];").type());
+			REQUIRE(arr != nullptr);
+
+			auto* query =
+				dynamic_cast<const tscc::parse::ast::type_query_node*>(
+					&arr->element_type());
+			REQUIRE(query != nullptr);
+			REQUIRE(query->expr_name().size() == 1);
+			REQUIRE(query->expr_name()[0].value() == "x");
+		}
+
+		SECTION("type T = typeof a | typeof b;") {
+			auto* u = dynamic_cast<const tscc::parse::ast::union_type_node*>(
+				&parse_type_alias("type T = typeof a | typeof b;").type());
+			REQUIRE(u != nullptr);
+			REQUIRE(u->members().size() == 2);
+
+			auto* left =
+				dynamic_cast<const tscc::parse::ast::type_query_node*>(
+					u->members()[0].get());
+			REQUIRE(left != nullptr);
+			REQUIRE(left->expr_name()[0].value() == "a");
+
+			auto* right =
+				dynamic_cast<const tscc::parse::ast::type_query_node*>(
+					u->members()[1].get());
+			REQUIRE(right != nullptr);
+			REQUIRE(right->expr_name()[0].value() == "b");
+		}
+
+		SECTION("contextual keyword as entity name") {
+			auto* query =
+				dynamic_cast<const tscc::parse::ast::type_query_node*>(
+					&parse_type_alias("type T = typeof from;").type());
+			REQUIRE(query != nullptr);
+			REQUIRE(query->expr_name().size() == 1);
+			REQUIRE(query->expr_name()[0]
+						->is<tscc::lex::tokens::identifier_token>());
+			REQUIRE(query->expr_name()[0].value() == "from");
+		}
+
+		SECTION("ASI — type T = typeof x") {
+			auto* query =
+				dynamic_cast<const tscc::parse::ast::type_query_node*>(
+					&parse_type_alias("type T = typeof x").type());
+			REQUIRE(query != nullptr);
+			REQUIRE(query->expr_name().size() == 1);
+			REQUIRE(query->expr_name()[0].value() == "x");
+		}
+
+		SECTION("typeof in type argument list") {
+			auto* ref =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&parse_type_alias("type T = Array<typeof x>;").type());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->type_arguments().size() == 1);
+
+			auto* query =
+				dynamic_cast<const tscc::parse::ast::type_query_node*>(
+					ref->type_arguments()[0].get());
+			REQUIRE(query != nullptr);
+			REQUIRE(query->expr_name()[0].value() == "x");
+		}
+	}
+
+	SECTION("import type RHS") {
+		SECTION("type T = import(\"./mod\");") {
+			auto& node = parse_type_alias("type T = import(\"./mod\");");
+
+			REQUIRE(node.name().value() == "T");
+
+			auto* imp =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					&node.type());
+			REQUIRE(imp != nullptr);
+			REQUIRE(!imp->is_type_of());
+			REQUIRE(imp->typeof_keyword() == nullptr);
+			REQUIRE(imp->import_keyword()
+						.is<tscc::lex::tokens::import_token>());
+			REQUIRE(imp->import_keyword().location().line() == 0);
+			REQUIRE(imp->import_keyword().location().column() == 9);
+			REQUIRE(imp->specifier().value() == "./mod");
+			REQUIRE(imp->qualifier().empty());
+			REQUIRE(imp->type_arguments().empty());
+		}
+
+		SECTION("type T = import(\"mod\").X;") {
+			auto* imp =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					&parse_type_alias("type T = import(\"mod\").X;").type());
+			REQUIRE(imp != nullptr);
+			REQUIRE(!imp->is_type_of());
+			REQUIRE(imp->specifier().value() == "mod");
+			REQUIRE(imp->qualifier().size() == 1);
+			REQUIRE(imp->qualifier()[0]
+						->is<tscc::lex::tokens::identifier_token>());
+			REQUIRE(imp->qualifier()[0].value() == "X");
+			REQUIRE(imp->type_arguments().empty());
+		}
+
+		SECTION("type T = import(\"mod\").A.B;") {
+			auto* imp =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					&parse_type_alias("type T = import(\"mod\").A.B;")
+						 .type());
+			REQUIRE(imp != nullptr);
+			REQUIRE(imp->qualifier().size() == 2);
+			REQUIRE(imp->qualifier()[0].value() == "A");
+			REQUIRE(imp->qualifier()[1].value() == "B");
+		}
+
+		SECTION("type T = import(\"mod\").X<string>;") {
+			auto* imp =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					&parse_type_alias("type T = import(\"mod\").X<string>;")
+						 .type());
+			REQUIRE(imp != nullptr);
+			REQUIRE(imp->qualifier().size() == 1);
+			REQUIRE(imp->qualifier()[0].value() == "X");
+			REQUIRE(imp->type_arguments().size() == 1);
+
+			auto* arg =
+				dynamic_cast<const tscc::parse::ast::keyword_type_node*>(
+					imp->type_arguments()[0].get());
+			REQUIRE(arg != nullptr);
+			REQUIRE(arg->keyword().is<tscc::lex::tokens::string_token>());
+		}
+
+		SECTION("type T = typeof import(\"mod\");") {
+			auto* imp =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					&parse_type_alias("type T = typeof import(\"mod\");")
+						 .type());
+			REQUIRE(imp != nullptr);
+			REQUIRE(imp->is_type_of());
+			REQUIRE(imp->typeof_keyword() != nullptr);
+			REQUIRE(imp->typeof_keyword()
+						->is<tscc::lex::tokens::typeof_token>());
+			REQUIRE(imp->specifier().value() == "mod");
+			REQUIRE(imp->qualifier().empty());
+		}
+
+		SECTION("type T = typeof import(\"mod\").X;") {
+			auto* imp =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					&parse_type_alias("type T = typeof import(\"mod\").X;")
+						 .type());
+			REQUIRE(imp != nullptr);
+			REQUIRE(imp->is_type_of());
+			REQUIRE(imp->qualifier().size() == 1);
+			REQUIRE(imp->qualifier()[0].value() == "X");
+		}
+
+		SECTION("import type with attributes") {
+			auto* imp =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					&parse_type_alias("type T = import(\"mod\", { with: { "
+									  "\"resolution-mode\": \"import\" } "
+									  "}).X;")
+						 .type());
+			REQUIRE(imp != nullptr);
+			REQUIRE(imp->specifier().value() == "mod");
+			REQUIRE(imp->attributes_keyword() != nullptr);
+			REQUIRE(imp->attributes_keyword()
+						->is<tscc::lex::tokens::with_token>());
+			REQUIRE(imp->attributes().size() == 1);
+			REQUIRE(imp->attributes()[0]
+						.key()
+						->is<tscc::lex::tokens::constant_value_token>());
+			REQUIRE(imp->attributes()[0].key().value() == "resolution-mode");
+			REQUIRE(imp->attributes()[0].value().value() == "import");
+			REQUIRE(imp->qualifier().size() == 1);
+			REQUIRE(imp->qualifier()[0].value() == "X");
+		}
+
+		SECTION("import type with legacy assert attributes") {
+			auto* imp =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					&parse_type_alias("type T = import(\"mod\", { assert: { "
+									  "\"resolution-mode\": \"require\" } });")
+						 .type());
+			REQUIRE(imp != nullptr);
+			REQUIRE(imp->attributes_keyword() != nullptr);
+			REQUIRE(imp->attributes_keyword()
+						->is<tscc::lex::tokens::assert_token>());
+			REQUIRE(imp->attributes().size() == 1);
+			REQUIRE(imp->attributes()[0].value().value() == "require");
+		}
+
+		SECTION("import type attribute with identifier key") {
+			auto* imp =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					&parse_type_alias("type T = import(\"mod\", { with: { "
+									  "type: \"json\" } });")
+						 .type());
+			REQUIRE(imp != nullptr);
+			REQUIRE(imp->attributes().size() == 1);
+			REQUIRE(imp->attributes()[0].key().value() == "type");
+			REQUIRE(imp->attributes()[0]
+						.key()
+						->is<tscc::lex::tokens::identifier_token>());
+			REQUIRE(imp->attributes()[0].value().value() == "json");
+		}
+
+		SECTION("import type with empty attributes") {
+			auto* imp =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					&parse_type_alias(
+						 "type T = import(\"mod\", { with: {} });")
+						 .type());
+			REQUIRE(imp != nullptr);
+			REQUIRE(imp->attributes_keyword() != nullptr);
+			REQUIRE(imp->attributes().empty());
+		}
+
+		SECTION("type T = import(\"mod\")[];") {
+			auto* arr =
+				dynamic_cast<const tscc::parse::ast::array_type_node*>(
+					&parse_type_alias("type T = import(\"mod\")[];").type());
+			REQUIRE(arr != nullptr);
+
+			auto* imp =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					&arr->element_type());
+			REQUIRE(imp != nullptr);
+			REQUIRE(imp->specifier().value() == "mod");
+		}
+
+		SECTION("import type in union") {
+			auto* u = dynamic_cast<const tscc::parse::ast::union_type_node*>(
+				&parse_type_alias(
+					 "type T = import(\"a\").X | import(\"b\").Y;")
+					 .type());
+			REQUIRE(u != nullptr);
+			REQUIRE(u->members().size() == 2);
+
+			auto* left =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					u->members()[0].get());
+			REQUIRE(left != nullptr);
+			REQUIRE(left->specifier().value() == "a");
+
+			auto* right =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					u->members()[1].get());
+			REQUIRE(right != nullptr);
+			REQUIRE(right->specifier().value() == "b");
+		}
+
+		SECTION("ASI — type T = import(\"mod\")") {
+			auto* imp =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					&parse_type_alias("type T = import(\"mod\")").type());
+			REQUIRE(imp != nullptr);
+			REQUIRE(imp->specifier().value() == "mod");
+		}
+
+		SECTION("ASI — type T = typeof import(\"mod\").X") {
+			auto* imp =
+				dynamic_cast<const tscc::parse::ast::import_type_node*>(
+					&parse_type_alias("type T = typeof import(\"mod\").X")
+						 .type());
+			REQUIRE(imp != nullptr);
+			REQUIRE(imp->is_type_of());
+			REQUIRE(imp->qualifier().size() == 1);
+		}
+	}
+
+	SECTION("type operator RHS") {
+		using operator_kind =
+			tscc::parse::ast::type_operator_node::operator_kind;
+
+		SECTION("type T = keyof X;") {
+			auto& node = parse_type_alias("type T = keyof X;");
+
+			auto* op =
+				dynamic_cast<const tscc::parse::ast::type_operator_node*>(
+					&node.type());
+			REQUIRE(op != nullptr);
+			REQUIRE(op->op() == operator_kind::keyof);
+			REQUIRE(op->operator_token()
+						.is<tscc::lex::tokens::keyof_token>());
+			REQUIRE(op->operator_token().location().line() == 0);
+			REQUIRE(op->operator_token().location().column() == 9);
+
+			auto* ref =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&op->operand());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->name()[0].value() == "X");
+		}
+
+		SECTION("type T = keyof keyof X;") {
+			auto* outer =
+				dynamic_cast<const tscc::parse::ast::type_operator_node*>(
+					&parse_type_alias("type T = keyof keyof X;").type());
+			REQUIRE(outer != nullptr);
+			REQUIRE(outer->op() == operator_kind::keyof);
+
+			auto* inner =
+				dynamic_cast<const tscc::parse::ast::type_operator_node*>(
+					&outer->operand());
+			REQUIRE(inner != nullptr);
+			REQUIRE(inner->op() == operator_kind::keyof);
+
+			auto* ref =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&inner->operand());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->name()[0].value() == "X");
+		}
+
+		SECTION("type T = keyof typeof x;") {
+			auto* op =
+				dynamic_cast<const tscc::parse::ast::type_operator_node*>(
+					&parse_type_alias("type T = keyof typeof x;").type());
+			REQUIRE(op != nullptr);
+			REQUIRE(op->op() == operator_kind::keyof);
+
+			auto* query =
+				dynamic_cast<const tscc::parse::ast::type_query_node*>(
+					&op->operand());
+			REQUIRE(query != nullptr);
+			REQUIRE(query->expr_name()[0].value() == "x");
+		}
+
+		SECTION("type T = keyof X[];") {
+			// keyof binds looser than postfix `[]` — operand is X[].
+			auto* op =
+				dynamic_cast<const tscc::parse::ast::type_operator_node*>(
+					&parse_type_alias("type T = keyof X[];").type());
+			REQUIRE(op != nullptr);
+			REQUIRE(op->op() == operator_kind::keyof);
+
+			auto* arr =
+				dynamic_cast<const tscc::parse::ast::array_type_node*>(
+					&op->operand());
+			REQUIRE(arr != nullptr);
+		}
+
+		SECTION("type T = readonly string[];") {
+			auto* op =
+				dynamic_cast<const tscc::parse::ast::type_operator_node*>(
+					&parse_type_alias("type T = readonly string[];").type());
+			REQUIRE(op != nullptr);
+			REQUIRE(op->op() == operator_kind::readonly_kind);
+			REQUIRE(op->operator_token()
+						.is<tscc::lex::tokens::readonly_token>());
+
+			auto* arr =
+				dynamic_cast<const tscc::parse::ast::array_type_node*>(
+					&op->operand());
+			REQUIRE(arr != nullptr);
+
+			auto* elem =
+				dynamic_cast<const tscc::parse::ast::keyword_type_node*>(
+					&arr->element_type());
+			REQUIRE(elem != nullptr);
+			REQUIRE(elem->keyword().is<tscc::lex::tokens::string_token>());
+		}
+
+		SECTION("type T = readonly [string, number];") {
+			auto* op =
+				dynamic_cast<const tscc::parse::ast::type_operator_node*>(
+					&parse_type_alias("type T = readonly [string, number];")
+						 .type());
+			REQUIRE(op != nullptr);
+			REQUIRE(op->op() == operator_kind::readonly_kind);
+
+			auto* tuple =
+				dynamic_cast<const tscc::parse::ast::tuple_type_node*>(
+					&op->operand());
+			REQUIRE(tuple != nullptr);
+			REQUIRE(tuple->elements().size() == 2);
+		}
+
+		SECTION("type T = unique symbol;") {
+			auto* op =
+				dynamic_cast<const tscc::parse::ast::type_operator_node*>(
+					&parse_type_alias("type T = unique symbol;").type());
+			REQUIRE(op != nullptr);
+			REQUIRE(op->op() == operator_kind::unique);
+			REQUIRE(op->operator_token()
+						.is<tscc::lex::tokens::unique_token>());
+
+			auto* kw =
+				dynamic_cast<const tscc::parse::ast::keyword_type_node*>(
+					&op->operand());
+			REQUIRE(kw != nullptr);
+			REQUIRE(kw->keyword().is<tscc::lex::tokens::symbol_token>());
+		}
+
+		SECTION("type T = keyof A | keyof B;") {
+			auto* u = dynamic_cast<const tscc::parse::ast::union_type_node*>(
+				&parse_type_alias("type T = keyof A | keyof B;").type());
+			REQUIRE(u != nullptr);
+			REQUIRE(u->members().size() == 2);
+
+			auto* left =
+				dynamic_cast<const tscc::parse::ast::type_operator_node*>(
+					u->members()[0].get());
+			REQUIRE(left != nullptr);
+			REQUIRE(left->op() == operator_kind::keyof);
+
+			auto* right =
+				dynamic_cast<const tscc::parse::ast::type_operator_node*>(
+					u->members()[1].get());
+			REQUIRE(right != nullptr);
+			REQUIRE(right->op() == operator_kind::keyof);
+		}
+
+		SECTION("keyof in type argument list") {
+			auto* ref =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&parse_type_alias("type T = Map<keyof X, string>;")
+						 .type());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->type_arguments().size() == 2);
+
+			auto* op =
+				dynamic_cast<const tscc::parse::ast::type_operator_node*>(
+					ref->type_arguments()[0].get());
+			REQUIRE(op != nullptr);
+			REQUIRE(op->op() == operator_kind::keyof);
+		}
+
+		SECTION("ASI — type T = keyof X") {
+			auto* op =
+				dynamic_cast<const tscc::parse::ast::type_operator_node*>(
+					&parse_type_alias("type T = keyof X").type());
+			REQUIRE(op != nullptr);
+			REQUIRE(op->op() == operator_kind::keyof);
+		}
+	}
+
+	SECTION("conditional type RHS") {
+		SECTION("type T = A extends B ? C : D;") {
+			auto& node = parse_type_alias("type T = A extends B ? C : D;");
+
+			auto* cond =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&node.type());
+			REQUIRE(cond != nullptr);
+			REQUIRE(cond->extends_keyword()
+						.is<tscc::lex::tokens::extends_token>());
+
+			auto* check =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&cond->check_type());
+			REQUIRE(check != nullptr);
+			REQUIRE(check->name()[0].value() == "A");
+
+			auto* ext =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&cond->extends_type());
+			REQUIRE(ext != nullptr);
+			REQUIRE(ext->name()[0].value() == "B");
+
+			auto* t =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&cond->true_type());
+			REQUIRE(t != nullptr);
+			REQUIRE(t->name()[0].value() == "C");
+
+			auto* f =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&cond->false_type());
+			REQUIRE(f != nullptr);
+			REQUIRE(f->name()[0].value() == "D");
+		}
+
+		SECTION("chained conditional in false branch") {
+			auto* outer =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&parse_type_alias(
+						 "type R = T extends U ? X : Y extends Z ? P : Q;")
+						 .type());
+			REQUIRE(outer != nullptr);
+
+			auto* inner =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&outer->false_type());
+			REQUIRE(inner != nullptr);
+
+			auto* p =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&inner->true_type());
+			REQUIRE(p != nullptr);
+			REQUIRE(p->name()[0].value() == "P");
+		}
+
+		SECTION("parenthesized conditional in extends clause") {
+			auto* outer =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&parse_type_alias("type T = A extends (B extends C ? D "
+									  ": E) ? F : G;")
+						 .type());
+			REQUIRE(outer != nullptr);
+
+			auto* inner =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&outer->extends_type());
+			REQUIRE(inner != nullptr);
+		}
+
+		SECTION("union check type") {
+			auto* cond =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&parse_type_alias("type T = A | B extends C ? D : E;")
+						 .type());
+			REQUIRE(cond != nullptr);
+
+			auto* check =
+				dynamic_cast<const tscc::parse::ast::union_type_node*>(
+					&cond->check_type());
+			REQUIRE(check != nullptr);
+		}
+
+		SECTION("keyof check type") {
+			auto* cond =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&parse_type_alias("type T = keyof A extends B ? C : D;")
+						 .type());
+			REQUIRE(cond != nullptr);
+
+			auto* check =
+				dynamic_cast<const tscc::parse::ast::type_operator_node*>(
+					&cond->check_type());
+			REQUIRE(check != nullptr);
+		}
+
+		SECTION("conditional inside tuple element") {
+			auto* tuple =
+				dynamic_cast<const tscc::parse::ast::tuple_type_node*>(
+					&parse_type_alias("type T = [A extends B ? C : D];")
+						 .type());
+			REQUIRE(tuple != nullptr);
+			REQUIRE(tuple->elements().size() == 1);
+
+			auto* cond =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&tuple->elements()[0]->type());
+			REQUIRE(cond != nullptr);
+		}
+
+		SECTION("infer in extends clause") {
+			auto* cond =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&parse_type_alias(
+						 "type T = A extends infer U ? U : never;")
+						 .type());
+			REQUIRE(cond != nullptr);
+
+			auto* inf =
+				dynamic_cast<const tscc::parse::ast::infer_type_node*>(
+					&cond->extends_type());
+			REQUIRE(inf != nullptr);
+			REQUIRE(inf->infer_keyword()
+						.is<tscc::lex::tokens::infer_token>());
+			REQUIRE(inf->name().value() == "U");
+			REQUIRE(inf->constraint() == nullptr);
+		}
+
+		SECTION("infer with constraint") {
+			auto* cond =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&parse_type_alias("type T = A extends infer U extends "
+									  "string ? U : never;")
+						 .type());
+			REQUIRE(cond != nullptr);
+
+			auto* inf =
+				dynamic_cast<const tscc::parse::ast::infer_type_node*>(
+					&cond->extends_type());
+			REQUIRE(inf != nullptr);
+			REQUIRE(inf->name().value() == "U");
+			REQUIRE(inf->constraint() != nullptr);
+
+			auto* constraint =
+				dynamic_cast<const tscc::parse::ast::keyword_type_node*>(
+					inf->constraint());
+			REQUIRE(constraint != nullptr);
+			REQUIRE(constraint->keyword()
+						.is<tscc::lex::tokens::string_token>());
+		}
+
+		SECTION("infer constraint re-binds before ? in parens") {
+			// `infer U extends V ?` in a conditional-allowed context:
+			// `extends V` re-binds as the extends clause of the enclosing
+			// conditional and the infer stays bare (Microsoft rewinds the
+			// constraint tryParse).
+			auto* outer =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&parse_type_alias("type T = A extends (infer U extends "
+									  "V ? 1 : 0) ? U : never;")
+						 .type());
+			REQUIRE(outer != nullptr);
+
+			auto* inner =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&outer->extends_type());
+			REQUIRE(inner != nullptr);
+
+			auto* inf = dynamic_cast<const tscc::parse::ast::infer_type_node*>(
+				&inner->check_type());
+			REQUIRE(inf != nullptr);
+			REQUIRE(inf->name().value() == "U");
+			REQUIRE(inf->constraint() == nullptr);
+
+			auto* v =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&inner->extends_type());
+			REQUIRE(v != nullptr);
+			REQUIRE(v->name().size() == 1);
+			REQUIRE(v->name()[0].value() == "V");
+		}
+
+		SECTION("infer constraint re-binds at the union level") {
+			// The re-bound extends clause belongs to the conditional whose
+			// check type encloses the infer — here `A | infer U`, not the
+			// bare infer.
+			auto* outer =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&parse_type_alias("type T = X extends (A | infer U "
+									  "extends V ? 1 : 0) ? U : never;")
+						 .type());
+			REQUIRE(outer != nullptr);
+
+			auto* inner =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&outer->extends_type());
+			REQUIRE(inner != nullptr);
+
+			auto* check =
+				dynamic_cast<const tscc::parse::ast::union_type_node*>(
+					&inner->check_type());
+			REQUIRE(check != nullptr);
+			REQUIRE(check->members().size() == 2);
+
+			auto* inf = dynamic_cast<const tscc::parse::ast::infer_type_node*>(
+				check->members()[1].get());
+			REQUIRE(inf != nullptr);
+			REQUIRE(inf->constraint() == nullptr);
+		}
+
+		SECTION("parenthesized infer constraint is kept without ?") {
+			auto* cond =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&parse_type_alias("type T = A extends (infer U extends "
+									  "string) ? U : never;")
+						 .type());
+			REQUIRE(cond != nullptr);
+
+			auto* inf = dynamic_cast<const tscc::parse::ast::infer_type_node*>(
+				&cond->extends_type());
+			REQUIRE(inf != nullptr);
+			REQUIRE(inf->constraint() != nullptr);
+		}
+
+		SECTION("infer constraint may itself contain infer") {
+			// The constraint stays within the extends clause of the
+			// enclosing conditional, so nested infer declarations are
+			// legal: `T extends infer U extends infer V ? ...`.
+			auto* cond =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&parse_type_alias("type T = A extends infer U extends "
+									  "infer V ? U : never;")
+						 .type());
+			REQUIRE(cond != nullptr);
+
+			auto* inf = dynamic_cast<const tscc::parse::ast::infer_type_node*>(
+				&cond->extends_type());
+			REQUIRE(inf != nullptr);
+			REQUIRE(inf->name().value() == "U");
+
+			auto* nested =
+				dynamic_cast<const tscc::parse::ast::infer_type_node*>(
+					inf->constraint());
+			REQUIRE(nested != nullptr);
+			REQUIRE(nested->name().value() == "V");
+			REQUIRE(nested->constraint() == nullptr);
+		}
+
+		SECTION("infer in tuple rest pattern") {
+			auto* cond =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&parse_type_alias("type E = T extends [infer F, ...infer "
+									  "R] ? F : never;")
+						 .type());
+			REQUIRE(cond != nullptr);
+
+			auto* tuple =
+				dynamic_cast<const tscc::parse::ast::tuple_type_node*>(
+					&cond->extends_type());
+			REQUIRE(tuple != nullptr);
+			REQUIRE(tuple->elements().size() == 2);
+			REQUIRE(tuple->elements()[1]->is_rest());
+
+			auto* first =
+				dynamic_cast<const tscc::parse::ast::infer_type_node*>(
+					&tuple->elements()[0]->type());
+			REQUIRE(first != nullptr);
+			REQUIRE(first->name().value() == "F");
+		}
+
+		SECTION("ASI — conditional at EOF") {
+			auto* cond =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&parse_type_alias("type T = A extends B ? C : D")
+						 .type());
+			REQUIRE(cond != nullptr);
+		}
+
+		SECTION("line break before extends ends the alias") {
+			// Per Microsoft's grammar no line break is permitted before
+			// `extends`; the alias completes via ASI and the dangling
+			// `extends` is a declaration-level error.
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = A\nextends B ? C : D;"),
+				tscc::parse::declaration_or_statement_expected);
+		}
+	}
+
+	SECTION("function type RHS") {
+		SECTION("type T = () => void;") {
+			auto* fn =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&parse_type_alias("type T = () => void;").type());
+			REQUIRE(fn != nullptr);
+			REQUIRE(fn->type_parameters().empty());
+			REQUIRE(fn->parameters().empty());
+
+			auto* ret =
+				dynamic_cast<const tscc::parse::ast::keyword_type_node*>(
+					&fn->return_type());
+			REQUIRE(ret != nullptr);
+			REQUIRE(ret->keyword().is<tscc::lex::tokens::void_token>());
+		}
+
+		SECTION("type T = (a: string, b?: number) => void;") {
+			auto* fn =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&parse_type_alias(
+						 "type T = (a: string, b?: number) => void;")
+						 .type());
+			REQUIRE(fn != nullptr);
+			REQUIRE(fn->parameters().size() == 2);
+
+			auto& a = *fn->parameters()[0];
+			REQUIRE(a.name().value() == "a");
+			REQUIRE(!a.is_optional());
+			REQUIRE(!a.is_rest());
+			REQUIRE(!a.is_this());
+			REQUIRE(a.type() != nullptr);
+
+			auto& b = *fn->parameters()[1];
+			REQUIRE(b.name().value() == "b");
+			REQUIRE(b.is_optional());
+
+			auto* b_t =
+				dynamic_cast<const tscc::parse::ast::keyword_type_node*>(
+					b.type());
+			REQUIRE(b_t != nullptr);
+			REQUIRE(b_t->keyword().is<tscc::lex::tokens::number_token>());
+		}
+
+		SECTION("rest parameter") {
+			auto* fn =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&parse_type_alias(
+						 "type T = (...rest: string[]) => void;")
+						 .type());
+			REQUIRE(fn != nullptr);
+			REQUIRE(fn->parameters().size() == 1);
+			REQUIRE(fn->parameters()[0]->is_rest());
+		}
+
+		SECTION("unannotated parameters") {
+			auto* fn =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&parse_type_alias("type T = (a, b) => void;").type());
+			REQUIRE(fn != nullptr);
+			REQUIRE(fn->parameters().size() == 2);
+			REQUIRE(fn->parameters()[0]->type() == nullptr);
+			REQUIRE(fn->parameters()[1]->type() == nullptr);
+		}
+
+		SECTION("single-parameter ambiguity resolves to function") {
+			auto* fn =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&parse_type_alias("type T = (a) => void;").type());
+			REQUIRE(fn != nullptr);
+			REQUIRE(fn->parameters().size() == 1);
+			REQUIRE(fn->parameters()[0]->name().value() == "a");
+			REQUIRE(fn->parameters()[0]->type() == nullptr);
+		}
+
+		SECTION("this parameter") {
+			auto* fn =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&parse_type_alias(
+						 "type T = (this: Foo, a: string) => void;")
+						 .type());
+			REQUIRE(fn != nullptr);
+			REQUIRE(fn->parameters().size() == 2);
+			REQUIRE(fn->parameters()[0]->is_this());
+		}
+
+		SECTION("generic function type") {
+			auto* fn =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&parse_type_alias("type T = <U>(a: U) => U;").type());
+			REQUIRE(fn != nullptr);
+			REQUIRE(fn->type_parameters().size() == 1);
+			REQUIRE(fn->type_parameters()[0]->name().value() == "U");
+		}
+
+		SECTION("return type binds looser than union") {
+			auto* fn =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&parse_type_alias("type T = () => A | B;").type());
+			REQUIRE(fn != nullptr);
+
+			auto* ret = dynamic_cast<const tscc::parse::ast::union_type_node*>(
+				&fn->return_type());
+			REQUIRE(ret != nullptr);
+			REQUIRE(ret->members().size() == 2);
+		}
+
+		SECTION("parenthesized function type in union") {
+			auto* u = dynamic_cast<const tscc::parse::ast::union_type_node*>(
+				&parse_type_alias("type T = (() => A) | B;").type());
+			REQUIRE(u != nullptr);
+			REQUIRE(u->members().size() == 2);
+
+			auto* fn =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					u->members()[0].get());
+			REQUIRE(fn != nullptr);
+		}
+
+		SECTION("array of function type") {
+			auto* arr =
+				dynamic_cast<const tscc::parse::ast::array_type_node*>(
+					&parse_type_alias("type T = ((a: string) => void)[];")
+						 .type());
+			REQUIRE(arr != nullptr);
+
+			auto* fn =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&arr->element_type());
+			REQUIRE(fn != nullptr);
+		}
+
+		SECTION("curried function type") {
+			auto* outer =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&parse_type_alias("type T = () => () => void;").type());
+			REQUIRE(outer != nullptr);
+
+			auto* inner =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&outer->return_type());
+			REQUIRE(inner != nullptr);
+		}
+
+		SECTION("function type parameter annotation") {
+			auto* fn =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&parse_type_alias(
+						 "type T = (cb: (a: string) => void) => void;")
+						 .type());
+			REQUIRE(fn != nullptr);
+			REQUIRE(fn->parameters().size() == 1);
+
+			auto* cb =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					fn->parameters()[0]->type());
+			REQUIRE(cb != nullptr);
+		}
+
+		SECTION("trailing comma in parameters") {
+			auto* fn =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&parse_type_alias("type T = (a: string,) => void;")
+						 .type());
+			REQUIRE(fn != nullptr);
+			REQUIRE(fn->parameters().size() == 1);
+		}
+
+		SECTION("infer in function type within extends clause") {
+			auto* cond =
+				dynamic_cast<const tscc::parse::ast::conditional_type_node*>(
+					&parse_type_alias(
+						 "type T = A extends () => infer R ? R : never;")
+						 .type());
+			REQUIRE(cond != nullptr);
+
+			auto* fn =
+				dynamic_cast<const tscc::parse::ast::function_type_node*>(
+					&cond->extends_type());
+			REQUIRE(fn != nullptr);
+
+			auto* inf =
+				dynamic_cast<const tscc::parse::ast::infer_type_node*>(
+					&fn->return_type());
+			REQUIRE(inf != nullptr);
+			REQUIRE(inf->name().value() == "R");
+		}
+	}
+
+	SECTION("constructor type RHS") {
+		SECTION("type T = new () => Foo;") {
+			auto* ctor =
+				dynamic_cast<const tscc::parse::ast::constructor_type_node*>(
+					&parse_type_alias("type T = new () => Foo;").type());
+			REQUIRE(ctor != nullptr);
+			REQUIRE(!ctor->is_abstract());
+			REQUIRE(ctor->abstract_keyword() == nullptr);
+			REQUIRE(ctor->parameters().empty());
+
+			auto* ret =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&ctor->return_type());
+			REQUIRE(ret != nullptr);
+			REQUIRE(ret->name()[0].value() == "Foo");
+		}
+
+		SECTION("abstract constructor type") {
+			auto* ctor =
+				dynamic_cast<const tscc::parse::ast::constructor_type_node*>(
+					&parse_type_alias(
+						 "type T = abstract new (a: string) => Foo;")
+						 .type());
+			REQUIRE(ctor != nullptr);
+			REQUIRE(ctor->is_abstract());
+			REQUIRE(ctor->parameters().size() == 1);
+		}
+
+		SECTION("generic constructor type") {
+			auto* ctor =
+				dynamic_cast<const tscc::parse::ast::constructor_type_node*>(
+					&parse_type_alias("type T = new <U>(a: U) => Foo<U>;")
+						 .type());
+			REQUIRE(ctor != nullptr);
+			REQUIRE(ctor->type_parameters().size() == 1);
 		}
 	}
 
@@ -1265,6 +2336,356 @@ TEST_CASE("type alias", "[parser][type]") {
 					"type X = string type Y = number"),
 				tscc::parse::expected_token);
 		}
+
+		SECTION("typeof without entity name") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = typeof;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("typeof with non-identifier") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = typeof 1;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("typeof with trailing dot") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = typeof A.;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("typeof at EOF") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = typeof"),
+				tscc::parse::unexpected_end_of_text);
+		}
+
+		SECTION("typeof with trailing dot at EOF") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = typeof A."),
+				tscc::parse::unexpected_end_of_text);
+		}
+
+		SECTION("unclosed typeof type argument list") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = typeof X<string;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("import type missing open paren") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = import \"mod\";"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("import type missing specifier") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = import();"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("import type non-string specifier") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = import(42);"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("import type identifier specifier") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = import(mod);"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("import type missing close paren") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = import(\"mod\";"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("import type trailing dot") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = import(\"mod\").;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("import type unclosed at EOF") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = import(\"mod\""),
+				tscc::parse::unexpected_end_of_text);
+		}
+
+		SECTION("import type trailing dot at EOF") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = import(\"mod\")."),
+				tscc::parse::unexpected_end_of_text);
+		}
+
+		SECTION("import type attributes missing open brace") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = import(\"mod\", );"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("import type attributes wrong key") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = import(\"mod\", { foo: {} });"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("import type attributes missing colon") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = import(\"mod\", { with {} });"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("import type attributes non-string value") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = import(\"mod\", { with: { mode: bad } });"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("import type attributes unclosed wrapper") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = import(\"mod\", { with: {} );"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("readonly on non-array type") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = readonly string;"),
+				tscc::parse::readonly_only_on_array_and_tuple_types);
+		}
+
+		SECTION("readonly on type reference") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = readonly X;"),
+				tscc::parse::readonly_only_on_array_and_tuple_types);
+		}
+
+		SECTION("readonly readonly requires parentheses") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = readonly readonly string[][];"),
+				tscc::parse::readonly_only_on_array_and_tuple_types);
+		}
+
+		SECTION("readonly on parenthesized array") {
+			// `readonly` requires an array/tuple *literal*; the
+			// parentheses disqualify it (TS1354).
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = readonly (string[]);"),
+				tscc::parse::readonly_only_on_array_and_tuple_types);
+		}
+
+		SECTION("readonly on parenthesized tuple") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = readonly ([string, number]);"),
+				tscc::parse::readonly_only_on_array_and_tuple_types);
+		}
+
+		SECTION("unique on parenthesized symbol") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = unique (symbol);"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("unique on non-symbol keyword") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = unique string;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("unique on symbol array") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = unique symbol[];"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("keyof without operand") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = keyof;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("keyof at EOF") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = keyof"),
+				tscc::parse::unexpected_end_of_text);
+		}
+
+		SECTION("private identifier as member name") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = { #x: string };"),
+				tscc::parse::
+					private_identifiers_not_allowed_outside_class_bodies);
+		}
+
+		SECTION("private identifier as method name") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = { #x(): void };"),
+				tscc::parse::
+					private_identifiers_not_allowed_outside_class_bodies);
+		}
+
+		SECTION("private identifier as first parameter") {
+			// Microsoft never treats `#a` as a parameter start, so `(#a:`
+			// keeps the parenthesized-type reading and fails at the colon
+			// with TS1005 "')' expected.".
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type F = (#a: string) => void;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("private identifier as later parameter") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type F = (a: string, #b: string) => void;"),
+				tscc::parse::private_identifiers_cannot_be_used_as_parameters);
+		}
+
+		SECTION("private identifier as rest parameter") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type F = (...#r: string[]) => void;"),
+				tscc::parse::private_identifiers_cannot_be_used_as_parameters);
+		}
+
+		SECTION("private identifier arrow stays a paren type") {
+			// `(#x)` is a parenthesized type, so the following `=>` is a
+			// stray token (Microsoft: TS1005 "';' expected.").
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type F = (#x) => void;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("parenthesized private identifier reference parses") {
+			// Matches Microsoft's parser; resolution fails later (TS2304).
+			auto* ref =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&parse_type_alias("type T = (#x);").type());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->name().size() == 1);
+			REQUIRE(ref->name()[0].value() == "#x");
+		}
+
+		SECTION("private identifier as type reference parses") {
+			// Matches Microsoft's parser: `#x` in a type position becomes
+			// a reference and fails name resolution at check time (TS2304).
+			auto* ref =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&parse_type_alias("type T = #x;").type());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->name().size() == 1);
+			REQUIRE(ref->name()[0].value() == "#x");
+		}
+
+		SECTION("infer outside conditional") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = infer U;"),
+				tscc::parse::infer_only_in_conditional_extends);
+		}
+
+		SECTION("infer in true branch") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = A extends B ? infer C : D;"),
+				tscc::parse::infer_only_in_conditional_extends);
+		}
+
+		SECTION("nested conditional in extends clause without parens") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = A extends B extends C ? D : E ? F : G;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("conditional missing colon") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = A extends B ? C;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("conditional missing extends type") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = A extends ? C : D;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("conditional unfinished at EOF") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = A extends B ? C :"),
+				tscc::parse::unexpected_end_of_text);
+		}
+
+		SECTION("function type in union constituent") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = A | () => B;"),
+				tscc::parse::function_type_must_be_parenthesized_in_union);
+		}
+
+		SECTION("function type in intersection constituent") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = A & () => B;"),
+				tscc::parse::
+					function_type_must_be_parenthesized_in_intersection);
+		}
+
+		SECTION("constructor type in union constituent") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = A | new () => B;"),
+				tscc::parse::
+					constructor_type_must_be_parenthesized_in_union);
+		}
+
+		SECTION("constructor type in intersection constituent") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = A & new () => B;"),
+				tscc::parse::
+					constructor_type_must_be_parenthesized_in_intersection);
+		}
+
+		SECTION("function type as keyof operand") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = keyof () => A;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("function type missing arrow") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = (a: string) void;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("abstract without new") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = abstract (a) => void;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("parameter initializer") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = (a = 1) => void;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("missing parameter after comma separator") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = (, a) => void;"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("function type unfinished at EOF") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = (a: string) =>"),
+				tscc::parse::unexpected_end_of_text);
+		}
 	}
 }
 
@@ -1307,7 +2728,7 @@ TEST_CASE("object type literals", "[parser][type][object]") {
 			REQUIRE(prop.question_mark() == nullptr);
 
 			auto* kw =
-				dynamic_cast<const keyword_type_node*>(&prop.type());
+				dynamic_cast<const keyword_type_node*>(prop.type());
 			REQUIRE(kw != nullptr);
 			REQUIRE(kw->keyword().is<tscc::lex::tokens::string_token>());
 		}
@@ -1321,8 +2742,8 @@ TEST_CASE("object type literals", "[parser][type][object]") {
 			auto& a = get_property(obj, 0);
 			auto& b = get_property(obj, 1);
 
-			auto* a_t = dynamic_cast<const keyword_type_node*>(&a.type());
-			auto* b_t = dynamic_cast<const keyword_type_node*>(&b.type());
+			auto* a_t = dynamic_cast<const keyword_type_node*>(a.type());
+			auto* b_t = dynamic_cast<const keyword_type_node*>(b.type());
 			REQUIRE(a_t != nullptr);
 			REQUIRE(b_t != nullptr);
 			REQUIRE(a_t->keyword().is<tscc::lex::tokens::string_token>());
@@ -1382,13 +2803,13 @@ TEST_CASE("object type literals", "[parser][type][object]") {
 
 			auto& outer_prop = get_property(outer, 0);
 			auto* inner_obj =
-				dynamic_cast<const object_type_node*>(&outer_prop.type());
+				dynamic_cast<const object_type_node*>(outer_prop.type());
 			REQUIRE(inner_obj != nullptr);
 			REQUIRE(inner_obj->members().size() == 1);
 
 			auto& inner_prop = get_property(*inner_obj, 0);
 			auto* inner_t =
-				dynamic_cast<const keyword_type_node*>(&inner_prop.type());
+				dynamic_cast<const keyword_type_node*>(inner_prop.type());
 			REQUIRE(inner_t != nullptr);
 			REQUIRE(inner_t->keyword().is<tscc::lex::tokens::boolean_token>());
 		}
@@ -1449,29 +2870,292 @@ TEST_CASE("object type literals", "[parser][type][object]") {
 		get_index(obj, 1);
 	}
 
-	SECTION("error cases") {
-		SECTION("missing `:` after property name") {
-			REQUIRE_THROWS_AS(
-				test_utils::parse_source("type T = { a };"),
-				tscc::parse::expected_token);
+	SECTION("signature members") {
+		SECTION("property without type annotation") {
+			auto& alias = parse_type_alias("type T = { a };");
+			auto& obj = get_object(alias);
+			REQUIRE(obj.members().size() == 1);
+
+			auto& prop = get_property(obj, 0);
+			REQUIRE(prop.type() == nullptr);
 		}
 
+		SECTION("call signature") {
+			auto& alias = parse_type_alias("type T = { (x: number): string };");
+			auto& obj = get_object(alias);
+			REQUIRE(obj.members().size() == 1);
+
+			auto* call = dynamic_cast<const call_signature_node*>(
+				obj.members()[0].get());
+			REQUIRE(call != nullptr);
+			REQUIRE(call->parameters().size() == 1);
+			REQUIRE(call->return_type() != nullptr);
+		}
+
+		SECTION("generic call signature") {
+			auto& alias = parse_type_alias("type T = { <U>(x: U): U };");
+			auto& obj = get_object(alias);
+
+			auto* call = dynamic_cast<const call_signature_node*>(
+				obj.members()[0].get());
+			REQUIRE(call != nullptr);
+			REQUIRE(call->type_parameters().size() == 1);
+		}
+
+		SECTION("construct signature") {
+			auto& alias = parse_type_alias("type T = { new (): Foo };");
+			auto& obj = get_object(alias);
+
+			auto* ctor = dynamic_cast<const construct_signature_node*>(
+				obj.members()[0].get());
+			REQUIRE(ctor != nullptr);
+			REQUIRE(ctor->parameters().empty());
+			REQUIRE(ctor->return_type() != nullptr);
+		}
+
+		SECTION("property named new") {
+			auto& alias = parse_type_alias("type T = { new: string };");
+			auto& obj = get_object(alias);
+
+			auto& prop = get_property(obj, 0);
+			REQUIRE(prop.type() != nullptr);
+		}
+
+		SECTION("method signature") {
+			auto& alias = parse_type_alias(
+				"type T = { f(x: number): string };");
+			auto& obj = get_object(alias);
+
+			auto* method = dynamic_cast<const method_signature_node*>(
+				obj.members()[0].get());
+			REQUIRE(method != nullptr);
+			REQUIRE(!method->is_optional());
+			REQUIRE(method->parameters().size() == 1);
+			REQUIRE(method->return_type() != nullptr);
+		}
+
+		SECTION("optional method signature") {
+			auto& alias = parse_type_alias("type T = { f?(): void };");
+			auto& obj = get_object(alias);
+
+			auto* method = dynamic_cast<const method_signature_node*>(
+				obj.members()[0].get());
+			REQUIRE(method != nullptr);
+			REQUIRE(method->is_optional());
+		}
+
+		SECTION("generic method signature") {
+			auto& alias = parse_type_alias("type T = { f<U>(x: U): U };");
+			auto& obj = get_object(alias);
+
+			auto* method = dynamic_cast<const method_signature_node*>(
+				obj.members()[0].get());
+			REQUIRE(method != nullptr);
+			REQUIRE(method->type_parameters().size() == 1);
+		}
+
+		SECTION("method without return annotation") {
+			auto& alias = parse_type_alias("type T = { f() };");
+			auto& obj = get_object(alias);
+
+			auto* method = dynamic_cast<const method_signature_node*>(
+				obj.members()[0].get());
+			REQUIRE(method != nullptr);
+			REQUIRE(method->return_type() == nullptr);
+		}
+
+		SECTION("get accessor") {
+			auto& alias = parse_type_alias(
+				"type T = { get x(): number };");
+			auto& obj = get_object(alias);
+
+			auto* acc = dynamic_cast<const accessor_signature_node*>(
+				obj.members()[0].get());
+			REQUIRE(acc != nullptr);
+			REQUIRE(acc->is_getter());
+			REQUIRE(acc->parameters().empty());
+			REQUIRE(acc->return_type() != nullptr);
+		}
+
+		SECTION("set accessor") {
+			auto& alias = parse_type_alias(
+				"type T = { set x(value: number) };");
+			auto& obj = get_object(alias);
+
+			auto* acc = dynamic_cast<const accessor_signature_node*>(
+				obj.members()[0].get());
+			REQUIRE(acc != nullptr);
+			REQUIRE(!acc->is_getter());
+			REQUIRE(acc->parameters().size() == 1);
+			REQUIRE(acc->return_type() == nullptr);
+		}
+
+		SECTION("get and set pair") {
+			auto& alias = parse_type_alias(
+				"type T = { get x(): number; set x(v: number) };");
+			auto& obj = get_object(alias);
+			REQUIRE(obj.members().size() == 2);
+		}
+
+		SECTION("property named get") {
+			auto& alias = parse_type_alias("type T = { get: string };");
+			auto& obj = get_object(alias);
+
+			auto& prop = get_property(obj, 0);
+			REQUIRE(prop.type() != nullptr);
+		}
+
+		SECTION("property named readonly") {
+			auto& alias = parse_type_alias("type T = { readonly: string };");
+			auto& obj = get_object(alias);
+
+			auto& prop = get_property(obj, 0);
+			REQUIRE(prop.readonly_keyword() == nullptr);
+			REQUIRE(prop.type() != nullptr);
+		}
+
+		SECTION("mixed members") {
+			auto& alias = parse_type_alias(
+				"type T = { a: string; (x: number): void; new (): T; "
+				"f(): void; get b(): number };");
+			auto& obj = get_object(alias);
+			REQUIRE(obj.members().size() == 5);
+		}
+
+		SECTION("keyword property names") {
+			auto& alias = parse_type_alias(
+				"type T = { type: string; if: number; class?: boolean };");
+			auto& obj = get_object(alias);
+			REQUIRE(obj.members().size() == 3);
+			REQUIRE(get_property(obj, 2).question_mark() != nullptr);
+		}
+
+		SECTION("keyword method names") {
+			auto& alias = parse_type_alias("type T = { function(): void };");
+			auto& obj = get_object(alias);
+
+			auto* method = dynamic_cast<const method_signature_node*>(
+				obj.members()[0].get());
+			REQUIRE(method != nullptr);
+		}
+
+		SECTION("modifier keywords as property names") {
+			auto& alias = parse_type_alias(
+				"type T = { readonly: string; public: number; "
+				"static(): void };");
+			auto& obj = get_object(alias);
+			REQUIRE(obj.members().size() == 3);
+
+			auto& ro = get_property(obj, 0);
+			REQUIRE(ro.readonly_keyword() == nullptr);
+		}
+
+		SECTION("readonly modifier on keyword-named property") {
+			auto& alias = parse_type_alias(
+				"type T = { readonly readonly: string };");
+			auto& obj = get_object(alias);
+
+			auto& prop = get_property(obj, 0);
+			REQUIRE(prop.readonly_keyword() != nullptr);
+		}
+
+		SECTION("computed entity property name") {
+			auto& alias = parse_type_alias(
+				"type T = { [Symbol.iterator]: string };");
+			auto& obj = get_object(alias);
+
+			auto& prop = get_property(obj, 0);
+			REQUIRE(prop.is_computed_name());
+			REQUIRE(prop.computed_name().size() == 2);
+			REQUIRE(prop.computed_name()[0].value() == "Symbol");
+			REQUIRE(prop.computed_name()[1].value() == "iterator");
+		}
+
+		SECTION("computed method name") {
+			auto& alias = parse_type_alias(
+				"type T = { [Symbol.iterator](): string };");
+			auto& obj = get_object(alias);
+
+			auto* method = dynamic_cast<const method_signature_node*>(
+				obj.members()[0].get());
+			REQUIRE(method != nullptr);
+			REQUIRE(method->is_computed_name());
+			REQUIRE(method->computed_name().size() == 2);
+		}
+
+		SECTION("computed literal property name") {
+			auto& alias = parse_type_alias(
+				"type T = { [\"key\"]: string; [0]: number };");
+			auto& obj = get_object(alias);
+			REQUIRE(obj.members().size() == 2);
+
+			auto& a = get_property(obj, 0);
+			REQUIRE(a.is_computed_name());
+			REQUIRE(a.computed_name().empty());
+		}
+
+		SECTION("optional computed property") {
+			auto& alias = parse_type_alias(
+				"type T = { [Symbol.iterator]?: string };");
+			auto& obj = get_object(alias);
+
+			auto& prop = get_property(obj, 0);
+			REQUIRE(prop.is_computed_name());
+			REQUIRE(prop.question_mark() != nullptr);
+		}
+
+		SECTION("readonly computed property") {
+			auto& alias = parse_type_alias(
+				"type T = { readonly [Symbol.iterator]: string };");
+			auto& obj = get_object(alias);
+
+			auto& prop = get_property(obj, 0);
+			REQUIRE(prop.is_computed_name());
+			REQUIRE(prop.readonly_keyword() != nullptr);
+		}
+	}
+
+	SECTION("error cases") {
 		SECTION("missing key type in index signature") {
 			REQUIRE_THROWS_AS(
-				test_utils::parse_source("type T = { [x]: T };"),
+				test_utils::parse_source("type T = { [x: ]: T };"),
 				tscc::parse::expected_token);
 		}
 
-		SECTION("call signature — not yet implemented") {
-			REQUIRE_THROWS_AS(
-				test_utils::parse_source("type T = { (): T };"),
-				tscc::parse::expected_token);
+		SECTION("readonly followed by parens is a method named readonly") {
+			auto& alias = parse_type_alias("type T = { readonly (): T };");
+			auto* obj = dynamic_cast<const object_type_node*>(&alias.type());
+			REQUIRE(obj != nullptr);
+
+			auto* method = dynamic_cast<const method_signature_node*>(
+				obj->members()[0].get());
+			REQUIRE(method != nullptr);
 		}
 
-		SECTION("construct signature — not yet implemented") {
+		SECTION("readonly on method signature") {
 			REQUIRE_THROWS_AS(
-				test_utils::parse_source("type T = { new (): T };"),
-				tscc::parse::expected_token);
+				test_utils::parse_source("type T = { readonly f(): T };"),
+				tscc::parse::readonly_only_on_property_or_index);
+		}
+
+		SECTION("get accessor with parameters") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = { get x(v: number): number };"),
+				tscc::parse::get_accessor_cannot_have_parameters);
+		}
+
+		SECTION("set accessor without parameters") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = { set x() };"),
+				tscc::parse::set_accessor_must_have_one_parameter);
+		}
+
+		SECTION("set accessor with return annotation") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = { set x(v: number): void };"),
+				tscc::parse::set_accessor_cannot_have_return_type);
 		}
 
 		SECTION("unclosed object type") {
@@ -1612,6 +3296,77 @@ TEST_CASE("tuple types", "[parser][type][tuple]") {
 			auto* ref = dynamic_cast<const type_reference_node*>(&e.type());
 			REQUIRE(ref != nullptr);
 		}
+
+		SECTION("keyword?") {
+			auto& t = get_tuple(parse_type_alias("type T = [string?];"));
+			auto& e = get_element(t, 0);
+			REQUIRE(e.is_optional());
+			auto* kw = dynamic_cast<const keyword_type_node*>(&e.type());
+			REQUIRE(kw != nullptr);
+		}
+
+		SECTION("array?") {
+			auto& t = get_tuple(parse_type_alias("type T = [string[]?];"));
+			auto& e = get_element(t, 0);
+			REQUIRE(e.is_optional());
+			auto* arr = dynamic_cast<const array_type_node*>(&e.type());
+			REQUIRE(arr != nullptr);
+		}
+
+		SECTION("identifier array?") {
+			auto& t = get_tuple(parse_type_alias("type T = [A[]?];"));
+			auto& e = get_element(t, 0);
+			REQUIRE(e.is_optional());
+			auto* arr = dynamic_cast<const array_type_node*>(&e.type());
+			REQUIRE(arr != nullptr);
+		}
+
+		SECTION("generic?") {
+			auto& t = get_tuple(parse_type_alias("type T = [Map<K, V>?];"));
+			auto& e = get_element(t, 0);
+			REQUIRE(e.is_optional());
+			auto* ref = dynamic_cast<const type_reference_node*>(&e.type());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->type_arguments().size() == 2);
+		}
+
+		SECTION("required after optional") {
+			auto& t = get_tuple(parse_type_alias(
+				"type T = [string, number?, boolean?];"));
+			REQUIRE(t.elements().size() == 3);
+			REQUIRE(!get_element(t, 0).is_optional());
+			REQUIRE(get_element(t, 1).is_optional());
+			REQUIRE(get_element(t, 2).is_optional());
+		}
+	}
+
+	SECTION("expression elements") {
+		SECTION("union with identifier first") {
+			auto& t = get_tuple(parse_type_alias("type T = [A | B];"));
+			REQUIRE(t.elements().size() == 1);
+			auto* u = dynamic_cast<const union_type_node*>(
+				&get_element(t, 0).type());
+			REQUIRE(u != nullptr);
+			REQUIRE(u->members().size() == 2);
+		}
+
+		SECTION("intersection with identifier first") {
+			auto& t = get_tuple(parse_type_alias("type T = [A & B];"));
+			REQUIRE(t.elements().size() == 1);
+			auto* i = dynamic_cast<const intersection_type_node*>(
+				&get_element(t, 0).type());
+			REQUIRE(i != nullptr);
+			REQUIRE(i->members().size() == 2);
+		}
+
+		SECTION("union element among others") {
+			auto& t = get_tuple(parse_type_alias(
+				"type T = [string, A | B, number];"));
+			REQUIRE(t.elements().size() == 3);
+			auto* u = dynamic_cast<const union_type_node*>(
+				&get_element(t, 1).type());
+			REQUIRE(u != nullptr);
+		}
 	}
 
 	SECTION("labeled elements") {
@@ -1668,6 +3423,58 @@ TEST_CASE("tuple types", "[parser][type][tuple]") {
 		SECTION("missing separator") {
 			REQUIRE_THROWS_AS(
 				test_utils::parse_source("type T = [string number];"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("double question") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = [A??];"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("question after labeled element type") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = [a: string?];"),
+				tscc::parse::labeled_tuple_element_question_after_type);
+		}
+
+		SECTION("question after labeled union type") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = [a: string | number?];"),
+				tscc::parse::labeled_tuple_element_question_after_type);
+		}
+
+		SECTION("question on rest element") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = [...A[]?];"),
+				tscc::parse::rest_element_type_must_be_array);
+		}
+
+		SECTION("question on bare rest reference") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = [...A?];"),
+				tscc::parse::rest_element_type_must_be_array);
+		}
+
+		SECTION("question on labeled rest element") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = [...a?: string[]];"),
+				tscc::parse::tuple_member_cannot_be_optional_and_rest);
+		}
+
+		SECTION("question on labeled rest element type") {
+			// Microsoft reports TS2574 first (the optional wrapper makes
+			// the rest type non-array), then TS5086.
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = [...a: string?];"),
+				tscc::parse::rest_element_type_must_be_array);
+		}
+
+		SECTION("question after line break is not optional") {
+			// Microsoft's postfix loop exits on a preceding line break, so
+			// the `?` lands on the tuple separator position.
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = [string\n?];"),
 				tscc::parse::expected_token);
 		}
 	}

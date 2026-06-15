@@ -20,7 +20,7 @@
 
 using namespace tscc::parse::ast;
 
-lexeme<std::string_view> import_attribute::key() const {
+lexeme<std::string> import_attribute::key() const {
 	return {&key_};
 }
 

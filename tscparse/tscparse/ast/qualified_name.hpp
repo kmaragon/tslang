@@ -24,8 +24,12 @@
 
 namespace tscc::parse::state {
 class import_node_builder;
+class import_type_state;
+class member_computed_or_index_state;
 class namespace_header_state;
+class type_paren_or_function_state;
 class type_reference_state;
+class type_query_state;
 }
 
 namespace tscc::parse::ast {
@@ -39,8 +43,12 @@ namespace tscc::parse::ast {
  */
 class qualified_name {
 	friend class state::import_node_builder;
+	friend class state::import_type_state;
+	friend class state::member_computed_or_index_state;
 	friend class state::namespace_header_state;
+	friend class state::type_paren_or_function_state;
 	friend class state::type_reference_state;
+	friend class state::type_query_state;
 
 public:
 	/// Whether the name has no segments
