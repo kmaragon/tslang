@@ -32,8 +32,8 @@ const tscc::lex::token& accessor_signature_node::accessor_keyword()
 	return accessor_keyword_;
 }
 
-const tscc::lex::token& accessor_signature_node::name() const noexcept {
-	return name_;
+const property_name& accessor_signature_node::name() const noexcept {
+	return *name_;
 }
 
 const std::vector<std::unique_ptr<const parameter_node>>&
@@ -41,7 +41,6 @@ accessor_signature_node::parameters() const noexcept {
 	return parameters_;
 }
 
-const type_definition* accessor_signature_node::return_type()
-	const noexcept {
+const type_definition* accessor_signature_node::return_type() const noexcept {
 	return return_type_.get();
 }

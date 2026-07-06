@@ -49,21 +49,17 @@ type_property_signature_state::type_property_signature_state(
 type_property_signature_state::type_property_signature_state(
 	lex::token name, lex::token readonly_token, ast::type_context ctx)
 	: node_(std::make_unique<ast::property_signature_node>()), ctx_(ctx) {
-	node_->name_ = std::move(name);
+	node_->name_.emplace(std::move(name));
 	if (readonly_token) {
 		node_->readonly_ = std::move(readonly_token);
 	}
 }
 
 type_property_signature_state::type_property_signature_state(
-	lex::token open_bracket, ast::qualified_name computed_name,
-	lex::token literal_name, lex::token close_bracket,
-	lex::token readonly_token, ast::type_context ctx)
+	ast::computed_property_name computed, lex::token readonly_token,
+	ast::type_context ctx)
 	: node_(std::make_unique<ast::property_signature_node>()), ctx_(ctx) {
-	node_->computed_open_bracket_ = std::move(open_bracket);
-	node_->computed_name_ = std::move(computed_name);
-	node_->name_ = std::move(literal_name);
-	node_->computed_close_bracket_ = std::move(close_bracket);
+	node_->name_.emplace(std::move(computed));
 	if (readonly_token) {
 		node_->readonly_ = std::move(readonly_token);
 	}
@@ -75,7 +71,7 @@ state_result type_property_signature_state::process(parser& /*p*/,
 
 	if (!started_) {
 		started_ = true;
-		if (node_->name_ || node_->computed_open_bracket_) {
+		if (node_->name_.has_value()) {
 			return state_result::push<property_signature_question_state>(this)
 				.reprocess();
 		}
@@ -127,7 +123,7 @@ public:
 
 private:
 	state_result adopt_name() const {
-		s_->coord_->node_->name_ = token_;
+		s_->coord_->node_->name_.emplace(token_);
 		return state_result::push<property_signature_question_state>(
 			s_->coord_);
 	}

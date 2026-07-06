@@ -11,6 +11,7 @@ set(SOURCES
         tscparse/ast/named_specifier.cpp
         tscparse/ast/namespace_node.cpp
         tscparse/ast/parameter_node.cpp
+        tscparse/ast/property_name.cpp
         tscparse/ast/qualified_name.cpp
         tscparse/ast/source_file_node.cpp
         tscparse/ast/type/accessor_signature_node.cpp
@@ -144,6 +145,7 @@ set(HEADERS
         tscparse/ast/named_specifier.hpp
         tscparse/ast/namespace_node.hpp
         tscparse/ast/parameter_node.hpp
+        tscparse/ast/property_name.hpp
         tscparse/ast/qualified_name.hpp
         tscparse/ast/source_file_node.hpp
         tscparse/ast/type_node.hpp

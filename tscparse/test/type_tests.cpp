@@ -2723,7 +2723,8 @@ TEST_CASE("object type literals", "[parser][type][object]") {
 			REQUIRE(obj.members().size() == 1);
 
 			auto& prop = get_property(obj, 0);
-			REQUIRE(prop.name().is<tscc::lex::tokens::identifier_token>());
+			REQUIRE(!prop.name().is_computed());
+			REQUIRE(prop.name().token().is<tscc::lex::tokens::identifier_token>());
 			REQUIRE(prop.readonly_keyword() == nullptr);
 			REQUIRE(prop.question_mark() == nullptr);
 
@@ -3065,10 +3066,13 @@ TEST_CASE("object type literals", "[parser][type][object]") {
 			auto& obj = get_object(alias);
 
 			auto& prop = get_property(obj, 0);
-			REQUIRE(prop.is_computed_name());
-			REQUIRE(prop.computed_name().size() == 2);
-			REQUIRE(prop.computed_name()[0].value() == "Symbol");
-			REQUIRE(prop.computed_name()[1].value() == "iterator");
+			REQUIRE(prop.name().is_computed());
+			const auto* computed = prop.name().computed();
+			REQUIRE(computed != nullptr);
+			REQUIRE(computed->is_entity_name());
+			REQUIRE(computed->entity_name().size() == 2);
+			REQUIRE(computed->entity_name()[0].value() == "Symbol");
+			REQUIRE(computed->entity_name()[1].value() == "iterator");
 		}
 
 		SECTION("computed method name") {
@@ -3079,8 +3083,11 @@ TEST_CASE("object type literals", "[parser][type][object]") {
 			auto* method = dynamic_cast<const method_signature_node*>(
 				obj.members()[0].get());
 			REQUIRE(method != nullptr);
-			REQUIRE(method->is_computed_name());
-			REQUIRE(method->computed_name().size() == 2);
+			REQUIRE(method->name().is_computed());
+			const auto* computed = method->name().computed();
+			REQUIRE(computed != nullptr);
+			REQUIRE(computed->is_entity_name());
+			REQUIRE(computed->entity_name().size() == 2);
 		}
 
 		SECTION("computed literal property name") {
@@ -3090,8 +3097,20 @@ TEST_CASE("object type literals", "[parser][type][object]") {
 			REQUIRE(obj.members().size() == 2);
 
 			auto& a = get_property(obj, 0);
-			REQUIRE(a.is_computed_name());
-			REQUIRE(a.computed_name().empty());
+			REQUIRE(a.name().is_computed());
+			const auto* a_computed = a.name().computed();
+			REQUIRE(a_computed != nullptr);
+			REQUIRE(!a_computed->is_entity_name());
+			REQUIRE(a_computed->literal()
+						.is<tscc::lex::tokens::constant_value_token>());
+
+			auto& b = get_property(obj, 1);
+			REQUIRE(b.name().is_computed());
+			const auto* b_computed = b.name().computed();
+			REQUIRE(b_computed != nullptr);
+			REQUIRE(!b_computed->is_entity_name());
+			REQUIRE(b_computed->literal()
+						.is<tscc::lex::tokens::constant_value_token>());
 		}
 
 		SECTION("optional computed property") {
@@ -3100,7 +3119,7 @@ TEST_CASE("object type literals", "[parser][type][object]") {
 			auto& obj = get_object(alias);
 
 			auto& prop = get_property(obj, 0);
-			REQUIRE(prop.is_computed_name());
+			REQUIRE(prop.name().is_computed());
 			REQUIRE(prop.question_mark() != nullptr);
 		}
 
@@ -3110,7 +3129,7 @@ TEST_CASE("object type literals", "[parser][type][object]") {
 			auto& obj = get_object(alias);
 
 			auto& prop = get_property(obj, 0);
-			REQUIRE(prop.is_computed_name());
+			REQUIRE(prop.name().is_computed());
 			REQUIRE(prop.readonly_keyword() != nullptr);
 		}
 	}

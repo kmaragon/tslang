@@ -25,6 +25,7 @@
 #include <tsclex/tokens/less_token.hpp>
 #include <tsclex/tokens/newline_token.hpp>
 #include <tsclex/tokens/open_paren_token.hpp>
+#include "../../ast/property_name.hpp"
 #include "../../error/expected_token.hpp"
 #include "../../error/get_accessor_cannot_have_parameters.hpp"
 #include "../../error/readonly_only_on_property_or_index.hpp"
@@ -191,9 +192,6 @@ type_method_signature_state::type_method_signature_state(
 	if (head->readonly_) {
 		throw readonly_only_on_property_or_index(head->readonly_.location());
 	}
-	node_->computed_open_bracket_ = std::move(head->computed_open_bracket_);
-	node_->computed_name_ = std::move(head->computed_name_);
-	node_->computed_close_bracket_ = std::move(head->computed_close_bracket_);
 	node_->name_ = std::move(head->name_);
 	node_->question_ = std::move(head->question_);
 }
@@ -279,8 +277,9 @@ state_result member_computed_or_index_state::process(parser& /*p*/,
 			entity_.segments_.emplace_back(std::move(first_segment_));
 			first_segment_ = lex::token{};
 			return state_result::push<type_property_signature_state>(
-				std::move(open_bracket_), std::move(entity_), lex::token{},
-				token, std::move(readonly_), ctx_);
+				ast::computed_property_name{std::move(open_bracket_),
+											std::move(entity_), token},
+				std::move(readonly_), ctx_);
 		}
 		throw expected_token(token.location(), "':', '.' or ']'",
 							 token->to_string());
@@ -292,9 +291,13 @@ state_result member_computed_or_index_state::process(parser& /*p*/,
 	}
 
 	if (token.is<lex::tokens::close_bracket_token>()) {
+		auto computed =
+			literal_ ? ast::computed_property_name{std::move(open_bracket_),
+												   std::move(literal_), token}
+					 : ast::computed_property_name{std::move(open_bracket_),
+												   std::move(entity_), token};
 		return state_result::push<type_property_signature_state>(
-			std::move(open_bracket_), std::move(entity_),
-			std::move(literal_), token, std::move(readonly_), ctx_);
+			std::move(computed), std::move(readonly_), ctx_);
 	}
 
 	throw expected_token(token.location(), "']'", token->to_string());
@@ -325,7 +328,7 @@ state_result type_accessor_signature_state::process(parser& /*p*/,
 					readonly_.location());
 			}
 			name_done_ = true;
-			node_->name_ = token;
+			node_->name_.emplace(token);
 			return state_result::stay();
 		}
 

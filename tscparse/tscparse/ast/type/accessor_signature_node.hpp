@@ -19,9 +19,11 @@
 #pragma once
 
 #include <memory>
-#include <vector>
+#include <optional>
 #include <tsclex/token.hpp>
+#include <vector>
 #include "../parameter_node.hpp"
+#include "../property_name.hpp"
 #include "type_definition.hpp"
 #include "type_member_node.hpp"
 
@@ -59,9 +61,10 @@ public:
 	[[nodiscard]] const lex::token& accessor_keyword() const noexcept;
 
 	/**
-	 * \brief Get the accessor name token
+	 * \brief Get the accessor name (always a plain name today; computed
+	 *        accessor names are not yet supported)
 	 */
-	[[nodiscard]] const lex::token& name() const noexcept;
+	[[nodiscard]] const property_name& name() const noexcept;
 
 	/**
 	 * \brief Get the parameters (empty for getters, one for setters)
@@ -77,7 +80,7 @@ public:
 
 private:
 	lex::token accessor_keyword_;
-	lex::token name_;
+	std::optional<property_name> name_;
 	lex::token open_paren_;
 	std::vector<std::unique_ptr<const parameter_node>> parameters_;
 	lex::token close_paren_;

@@ -22,16 +22,8 @@ using namespace tscc::parse::ast;
 
 method_signature_node::method_signature_node() = default;
 
-const tscc::lex::token& method_signature_node::name() const noexcept {
-	return name_;
-}
-
-bool method_signature_node::is_computed_name() const noexcept {
-	return static_cast<bool>(computed_open_bracket_);
-}
-
-const qualified_name& method_signature_node::computed_name() const noexcept {
-	return computed_name_;
+const property_name& method_signature_node::name() const noexcept {
+	return *name_;
 }
 
 bool method_signature_node::is_optional() const noexcept {

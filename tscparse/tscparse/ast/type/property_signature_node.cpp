@@ -25,22 +25,13 @@ const tscc::lex::token* property_signature_node::readonly_keyword()
 	return readonly_ ? &readonly_ : nullptr;
 }
 
-const tscc::lex::token& property_signature_node::name() const noexcept {
-	return name_;
+const property_name& property_signature_node::name() const noexcept {
+	return *name_;
 }
 
 const tscc::lex::token* property_signature_node::question_mark()
 	const noexcept {
 	return question_ ? &question_ : nullptr;
-}
-
-bool property_signature_node::is_computed_name() const noexcept {
-	return static_cast<bool>(computed_open_bracket_);
-}
-
-const qualified_name& property_signature_node::computed_name()
-	const noexcept {
-	return computed_name_;
 }
 
 const type_definition* property_signature_node::type() const noexcept {

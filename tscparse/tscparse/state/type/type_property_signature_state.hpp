@@ -20,6 +20,7 @@
 
 #include <memory>
 #include <tsclex/token.hpp>
+#include "../../ast/property_name.hpp"
 #include "../../ast/type/property_signature_node.hpp"
 #include "../../ast/type/type_context.hpp"
 #include "../parser_state.hpp"
@@ -51,15 +52,10 @@ public:
 	/**
 	 * \brief Start with an already-consumed computed property name
 	 *
-	 * For entity names (`[A.B]`) the qualified name carries the
-	 * segments; for literal names (`["s"]`, `[0]`) the literal token is
-	 * passed as \p literal_name and the qualified name is empty. The
-	 * chain resumes at the question-mark position.
+	 * The bracketed content (entity name or literal) is resolved by the
+	 * caller. The chain resumes at the question-mark position.
 	 */
-	type_property_signature_state(lex::token open_bracket,
-								  ast::qualified_name computed_name,
-								  lex::token literal_name,
-								  lex::token close_bracket,
+	type_property_signature_state(ast::computed_property_name computed,
 								  lex::token readonly_token,
 								  ast::type_context ctx);
 

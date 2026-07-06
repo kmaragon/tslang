@@ -19,11 +19,11 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <vector>
 #include <tsclex/token.hpp>
-#include "../lexeme.hpp"
 #include "../parameter_node.hpp"
-#include "../qualified_name.hpp"
+#include "../property_name.hpp"
 #include "type_definition.hpp"
 #include "type_member_node.hpp"
 #include "type_parameter_node.hpp"
@@ -51,23 +51,9 @@ public:
 	}
 
 	/**
-	 * \brief Get the method name token
+	 * \brief Get the method name (plain or computed)
 	 */
-	[[nodiscard]] const lex::token& name() const noexcept;
-
-	/**
-	 * \brief Whether the method has a computed name (`[A.B](): T`)
-	 *
-	 * For computed literal names the literal token is in name() and
-	 * computed_name() is empty.
-	 */
-	[[nodiscard]] bool is_computed_name() const noexcept;
-
-	/**
-	 * \brief Get the computed entity name (empty for non-computed and
-	 *        computed-literal names)
-	 */
-	[[nodiscard]] const qualified_name& computed_name() const noexcept;
+	[[nodiscard]] const property_name& name() const noexcept;
 
 	/**
 	 * \brief Whether the method is optional (`name?(...)`)
@@ -93,10 +79,7 @@ public:
 	[[nodiscard]] const type_definition* return_type() const noexcept;
 
 private:
-	lex::token computed_open_bracket_;
-	qualified_name computed_name_;
-	lex::token computed_close_bracket_;
-	lex::token name_;
+	std::optional<property_name> name_;
 	lex::token question_;
 	lex::token less_than_;
 	std::vector<std::unique_ptr<const type_parameter_node>> type_parameters_;

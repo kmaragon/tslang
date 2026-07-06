@@ -84,7 +84,8 @@ TEST_CASE("interface", "[parser][interface]") {
 			auto* x = dynamic_cast<const property_signature_node*>(
 				node.body().members()[0].get());
 			REQUIRE(x != nullptr);
-			REQUIRE(x->name().is<tscc::lex::tokens::identifier_token>());
+			REQUIRE(!x->name().is_computed());
+			REQUIRE(x->name().token().is<tscc::lex::tokens::identifier_token>());
 
 			auto* x_t = dynamic_cast<const keyword_type_node*>(x->type());
 			REQUIRE(x_t != nullptr);
@@ -262,12 +263,12 @@ TEST_CASE("interface", "[parser][interface]") {
 			auto* method = dynamic_cast<const method_signature_node*>(
 				node.body().members()[0].get());
 			REQUIRE(method != nullptr);
-			REQUIRE(method->is_computed_name());
+			REQUIRE(method->name().is_computed());
 
 			auto* prop = dynamic_cast<const property_signature_node*>(
 				node.body().members()[1].get());
 			REQUIRE(prop != nullptr);
-			REQUIRE(prop->is_computed_name());
+			REQUIRE(prop->name().is_computed());
 
 			auto* species = dynamic_cast<const property_signature_node*>(
 				node.body().members()[2].get());
