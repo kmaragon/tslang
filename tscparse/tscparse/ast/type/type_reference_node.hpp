@@ -26,7 +26,7 @@
 
 namespace tscc::parse::state {
 class type_reference_state;
-class type_argument_list_state;
+class type_paren_or_function_state;
 }
 
 namespace tscc::parse::ast {
@@ -39,7 +39,7 @@ namespace tscc::parse::ast {
  */
 class type_reference_node final : public type_definition {
 	friend class ::tscc::parse::state::type_reference_state;
-	friend class ::tscc::parse::state::type_argument_list_state;
+	friend class ::tscc::parse::state::type_paren_or_function_state;
 
 public:
 	type_reference_node();

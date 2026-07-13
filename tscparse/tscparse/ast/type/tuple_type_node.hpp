@@ -26,7 +26,7 @@
 
 namespace tscc::parse::state {
 class type_tuple_state;
-}
+}  // namespace tscc::parse::state
 
 namespace tscc::parse::ast {
 

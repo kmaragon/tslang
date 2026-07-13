@@ -18,8 +18,12 @@
 
 #pragma once
 
-#include <optional>
-#include <variant>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <new>
+#include <type_traits>
+#include <utility>
 #include "source_location.hpp"
 #include "tokens/abstract_token.hpp"
 #include "tokens/accessor_token.hpp"
@@ -191,6 +195,60 @@
 namespace tscc::lex {
 
 /**
+ * \brief Discriminant for the concrete type held by a token
+ *
+ * One enumerator per token type, generated from the authoritative
+ * list in detail/all_tokens.ipp, plus `undefined` for an empty token.
+ * The enumerator is named exactly like the token class.
+ */
+enum class token_kind : std::uint16_t {
+	undefined = 0,
+#define TSCC_TOKEN_KIND(t) t,
+	TSCC_FOR_EACH_TOKEN(TSCC_TOKEN_KIND)
+#undef TSCC_TOKEN_KIND
+};
+
+namespace detail {
+
+/**
+ * \brief Maps a token type to its token_kind enumerator
+ *
+ * Deliberately unspecialized for types outside the list, so a stray
+ * `is<T>()` on a non-token type fails to compile.
+ */
+template <typename Token>
+struct token_traits;
+
+#define TSCC_TOKEN_TRAIT(t)                               \
+	template <>                                           \
+	struct token_traits<tokens::t> {                      \
+		static constexpr token_kind kind = token_kind::t; \
+	};
+TSCC_FOR_EACH_TOKEN(TSCC_TOKEN_TRAIT)
+#undef TSCC_TOKEN_TRAIT
+
+constexpr std::size_t cmax(std::initializer_list<std::size_t> values) {
+	std::size_t result = 0;
+	for (auto value : values) {
+		result = value > result ? value : result;
+	}
+	return result;
+}
+
+// Storage geometry for the in-place token buffer. The trailing commas
+// from the expansion are fine in a braced list.
+#define TSCC_TOKEN_SIZEOF(t) sizeof(tokens::t),
+#define TSCC_TOKEN_ALIGNOF(t) alignof(tokens::t),
+inline constexpr std::size_t token_storage_size =
+	cmax({TSCC_FOR_EACH_TOKEN(TSCC_TOKEN_SIZEOF)});
+inline constexpr std::size_t token_storage_align =
+	cmax({TSCC_FOR_EACH_TOKEN(TSCC_TOKEN_ALIGNOF)});
+#undef TSCC_TOKEN_SIZEOF
+#undef TSCC_TOKEN_ALIGNOF
+
+}  // namespace detail
+
+/**
  * \brief An exception thrown when trying to extract the basic_token from an undefined token
  */
 class token_undefined : public std::exception {
@@ -205,6 +263,13 @@ public:
  */
 class token {
 public:
+	token() noexcept = default;
+	token(const token& other);
+	token(token&& other) noexcept;
+	token& operator=(const token& other);
+	token& operator=(token&& other) noexcept;
+	~token();
+
 	/**
 	 * \brief Get a reference to the underlying basic_token
 	 */
@@ -250,9 +315,19 @@ public:
 	 */
 	template <typename T>
 	decltype(auto) visit(T&& visitor) const {
-		if (!token_)
-			throw token_undefined();
-		return std::visit(std::forward<T>(visitor), *token_);
+		// The payload lives at a known offset (no indirection through
+		// base_): the cast is free and std::launder compiles to nothing.
+		switch (kind_) {
+#define TSCC_TOKEN_VISIT(t)              \
+	case token_kind::t:                  \
+		return std::forward<T>(visitor)( \
+			*std::launder(reinterpret_cast<const tokens::t*>(storage_)));
+			TSCC_FOR_EACH_TOKEN(TSCC_TOKEN_VISIT)
+#undef TSCC_TOKEN_VISIT
+			case token_kind::undefined:
+				break;
+		}
+		throw token_undefined();
 	}
 
 	/**
@@ -265,11 +340,14 @@ public:
 	 */
 	template <typename Token, typename... Args>
 	void emplace_token(const source_location& location, Args&&... args) {
-		if (token_) {
-			token_->emplace<Token>(std::forward<Args>(args)...);
-		} else {
-			token_.emplace(all_tokens_t{Token{std::forward<Args>(args)...}});
-		}
+		static_assert(std::is_base_of_v<tokens::basic_token, Token>,
+					  "emplace_token requires a token type");
+		destroy();
+		// destroy() left the token undefined, so a throwing constructor
+		// leaves a valid (empty) token behind.
+		base_ = ::new (static_cast<void*>(storage_))
+			Token(std::forward<Args>(args)...);
+		kind_ = detail::token_traits<Token>::kind;
 		location_ = location;
 	}
 
@@ -280,10 +358,13 @@ public:
 	constexpr std::enable_if_t<std::is_base_of_v<tokens::basic_token, Token>,
 							   bool>
 	is() const noexcept {
-		if (!token_)
-			return false;
-		return std::holds_alternative<Token>(*token_);
+		return kind_ == detail::token_traits<Token>::kind;
 	}
+
+	/**
+	 * \brief Get the discriminant for the held token type
+	 */
+	[[nodiscard]] token_kind kind() const noexcept { return kind_; }
 
 	/**
 	 * \brief Whether the token holds no value
@@ -311,14 +392,23 @@ public:
 	bool operator!=(const token& other) const;
 
 private:
-	using all_tokens_t = std::variant<ALL_TOKEN_TYPES>;
+	// Destroys the payload and leaves the token undefined.
+	void destroy() noexcept;
+	// Copy/move the payload (and kind/location) from another token.
+	void construct_from(const token& other);
+	void construct_from(token&& other) noexcept;
 
 	source_location location_;
-	std::optional<all_tokens_t> token_;
+	token_kind kind_ = token_kind::undefined;
+	/// Upcast pointer into storage_, set at construction — makes
+	/// operator*(), operator->() and the dispatch casts branch-free.
+	tokens::basic_token* base_ = nullptr;
+	alignas(detail::token_storage_align)
+		std::byte storage_[detail::token_storage_size];
 };
 
-template<typename T, typename... Args>
-constexpr token make_token(const source_location& location, Args&&... args) {
+template <typename T, typename... Args>
+token make_token(const source_location& location, Args&&... args) {
 	token result;
 	result.emplace_token<T>(location, std::forward<Args>(args)...);
 	return result;
@@ -326,5 +416,3 @@ constexpr token make_token(const source_location& location, Args&&... args) {
 
 
 }  // namespace tscc::lex
-
-#undef ALL_TOKEN_TYPES

@@ -493,8 +493,14 @@ TEST_CASE("Parse Errors", "[parser][errors]") {
 		REQUIRE(msg.find("number") != std::string::npos);
 	}
 
-	// TODO: Once module_scope_state handles expression statements, add test
-	// verifying that naked expressions like "42" parse successfully
+	SECTION("naked expressions parse at module scope") {
+		std::stringstream input("42;");
+		auto source = std::make_shared<fake_source>("test.ts");
+		tscc::lex::lexer lexer(input, source);
+		tscc::parse::parser parser(lexer);
+		auto root = parser.parse();
+		REQUIRE(root->children().size() == 1);
+	}
 
 	SECTION("TS1128: Unmatched closing brace at module scope") {
 		std::stringstream input("}");

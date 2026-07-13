@@ -19,29 +19,70 @@
 #pragma once
 
 #include <memory>
+#include <tsclex/token.hpp>
+#include "../../ast/type/conditional_type_node.hpp"
 #include "../../ast/type/type_context.hpp"
 #include "../../ast/type/type_definition.hpp"
-#include "../parser_state.hpp"
+#include "../multiline_state.hpp"
 
 namespace tscc::parse::state {
 
 /**
- * \brief Entry point for parsing type expressions (conditional precedence level)
+ * \brief Entry point for parsing type expressions (conditional level)
  *
- * Currently passes through to union level. When conditional types are
- * added (Phase 2), this will handle `A extends B ? C : D`.
+ * Parses the union level, then checks for `extends` to form a
+ * conditional type `A extends B ? C : D`. Per Microsoft's grammar, no
+ * line break is permitted before `extends`, the extends clause itself
+ * disallows nested conditionals (parenthesize to nest), and `infer`
+ * declarations become legal inside the extends clause.
  */
-class type_expression_state : public parser_state {
+class type_expression_state : public multiline_state {
 public:
 	explicit type_expression_state(ast::type_context ctx = {});
 
-	state_result process(parser& p, const lex::token& token) override;
+	/**
+	 * \brief Start with an already-consumed first identifier
+	 *
+	 * Used when a caller has consumed an identifier as lookahead (e.g.
+	 * tuple element label disambiguation) and determined it begins a
+	 * bare type. The identifier is forwarded down the precedence ladder
+	 * so unions, intersections, generics, and postfix forms all apply.
+	 */
+	type_expression_state(lex::token first_segment, ast::type_context ctx);
+
+	/**
+	 * \brief Start with a pre-built base type as the leftmost operand
+	 *
+	 * Used by paren-vs-function disambiguation when the inner node was
+	 * constructed directly; the rest of the ladder (postfix, unions,
+	 * conditionals) continues from it.
+	 */
+	type_expression_state(std::unique_ptr<const ast::type_definition> base,
+						  ast::type_context ctx);
+
+	state_result process_content(parser& p, const lex::token& token) override;
 
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
 
+	std::optional<state_result> on_eof() override;
+
 private:
+	/// Resets the per-column flags: every type_expression_state starts a
+	/// fresh precedence column, so union/intersection constituent flags
+	/// and operator-operand restrictions from the enclosing column do
+	/// not apply.
+	void reset_column_flags() noexcept;
+
 	ast::type_context ctx_;
+	lex::token seed_;
+	std::unique_ptr<const ast::type_definition> node_seed_;
+	std::unique_ptr<const ast::type_definition> check_;
+	std::unique_ptr<ast::conditional_type_node> conditional_;
 	bool init_done_ = false;
+	bool check_done_ = false;
+	bool extends_done_ = false;
+	bool true_done_ = false;
+	bool false_done_ = false;
 };
 
 }  // namespace tscc::parse::state

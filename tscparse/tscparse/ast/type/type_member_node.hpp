@@ -37,10 +37,10 @@ public:
 	enum class member_kind : uint8_t {
 		property_signature,
 		index_signature,
-		// TODO: call_signature
-		// TODO: construct_signature
-		// TODO: method_signature
-		// TODO: accessor_signature
+		call_signature,
+		construct_signature,
+		method_signature,
+		accessor_signature,
 	};
 
 	~type_member_node() override = default;

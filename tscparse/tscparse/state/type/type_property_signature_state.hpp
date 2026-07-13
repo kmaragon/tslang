@@ -20,6 +20,7 @@
 
 #include <memory>
 #include <tsclex/token.hpp>
+#include "../../ast/property_name.hpp"
 #include "../../ast/type/property_signature_node.hpp"
 #include "../../ast/type/type_context.hpp"
 #include "../parser_state.hpp"
@@ -37,6 +38,26 @@ class type_property_signature_state : public parser_state {
 public:
 	type_property_signature_state(lex::token readonly_token,
 								   ast::type_context ctx);
+
+	/**
+	 * \brief Start with an already-consumed property name
+	 *
+	 * Used when a keyword that doubles as a member-position keyword
+	 * (`new`, `get`, `set`, `readonly`) turned out to be the property
+	 * name itself; the chain resumes at the question-mark position.
+	 */
+	type_property_signature_state(lex::token name, lex::token readonly_token,
+								  ast::type_context ctx);
+
+	/**
+	 * \brief Start with an already-consumed computed property name
+	 *
+	 * The bracketed content (entity name or literal) is resolved by the
+	 * caller. The chain resumes at the question-mark position.
+	 */
+	type_property_signature_state(ast::computed_property_name computed,
+								  lex::token readonly_token,
+								  ast::type_context ctx);
 
 	state_result process(parser& p, const lex::token& token) override;
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;

@@ -19,16 +19,19 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <tsclex/token.hpp>
+#include "../property_name.hpp"
 #include "type_definition.hpp"
 #include "type_member_node.hpp"
 
 namespace tscc::parse::state {
 class type_property_signature_state;
+class type_method_signature_state;
 class property_signature_name_state;
 class property_signature_question_state;
 class property_signature_colon_state;
-}
+}  // namespace tscc::parse::state
 
 namespace tscc::parse::ast {
 
@@ -37,6 +40,7 @@ namespace tscc::parse::ast {
  */
 class property_signature_node final : public type_member_node {
 	friend class ::tscc::parse::state::type_property_signature_state;
+	friend class ::tscc::parse::state::type_method_signature_state;
 	friend class ::tscc::parse::state::property_signature_name_state;
 	friend class ::tscc::parse::state::property_signature_question_state;
 	friend class ::tscc::parse::state::property_signature_colon_state;
@@ -54,9 +58,9 @@ public:
 	[[nodiscard]] const lex::token* readonly_keyword() const noexcept;
 
 	/**
-	 * \brief Get the property name token
+	 * \brief Get the property name (plain or computed)
 	 */
-	[[nodiscard]] const lex::token& name() const noexcept;
+	[[nodiscard]] const property_name& name() const noexcept;
 
 	/**
 	 * \brief Get the `?` token if the property is optional
@@ -64,13 +68,13 @@ public:
 	[[nodiscard]] const lex::token* question_mark() const noexcept;
 
 	/**
-	 * \brief Get the property type
+	 * \brief Get the property type annotation (nullptr when absent)
 	 */
-	[[nodiscard]] const type_definition& type() const noexcept;
+	[[nodiscard]] const type_definition* type() const noexcept;
 
 private:
 	lex::token readonly_;
-	lex::token name_;
+	std::optional<property_name> name_;
 	lex::token question_;
 	lex::token colon_;
 	std::unique_ptr<const type_definition> type_;

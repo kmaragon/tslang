@@ -28,7 +28,7 @@ class tuple_element_state;
 class tuple_element_rest_state;
 class tuple_element_after_identifier_state;
 class tuple_element_after_question_state;
-}
+}  // namespace tscc::parse::state
 
 namespace tscc::parse::ast {
 

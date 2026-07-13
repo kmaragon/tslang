@@ -19,6 +19,8 @@
 #include "declare_module_state.hpp"
 #include <tsclex/tokens/close_brace_token.hpp>
 #include "../../ast/exportable_node.hpp"
+#include "../../ast/export_default_node.hpp"
+#include "../../error/duplicate_default_export.hpp"
 #include "../../error/export_assignment_conflicts.hpp"
 #include "../module_scope_visitor.hpp"
 #include "../state_result.hpp"
@@ -73,12 +75,21 @@ accept_result declare_module_state::accept_child(
 				static_cast<const parse::ast::exportable_node&>(*child)
 					.export_keyword()->location());
 		has_export_assignment_ = true;
+	} else if (child->node_kind() ==
+			   parse::ast::ast_node::kind::export_default) {
+		auto& keyword = static_cast<const parse::ast::export_default_node&>(
+							*child)
+							.export_keyword();
+		if (has_default_export_)
+			throw duplicate_default_export(keyword.location());
+		if (has_export_assignment_)
+			throw export_assignment_conflicts(keyword.location());
+		has_default_export_ = true;
 	} else if (auto* ek = named_export_keyword(*child)) {
 		if (has_export_assignment_)
 			throw export_assignment_conflicts(ek->location());
 		has_named_export_ = true;
 	}
-	// TODO: check for export_default_node (TS2309, TS2528)
 
 	node_->children_.emplace_back(node_->adopt_child(std::move(child)));
 	return accept_result::stay();

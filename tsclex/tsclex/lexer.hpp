@@ -31,9 +31,12 @@ namespace tscc::lex {
 // forward declaration of token
 class token;
 
-// TODO maybe move this
 /**
- * \brief The TS language variant version
+ * \brief The ECMAScript language version
+ *
+ * A lexer-level concern (affects what token sequences are legal),
+ * deliberately separate from the TypeScript version policy — see
+ * CLAUDE.md.
  */
 enum class language_version : std::uint8_t {
 	es3 = 0,
@@ -170,6 +173,11 @@ private:
 	void scan_line_into_wbuffer(bool trim = true);
 
 	bool scan(token& into);
+	bool scan_impl(token& into);
+	// Tracks whether the previously scanned significant token can end
+	// an expression — the `<`-is-JSX-or-operator decision (like the
+	// regex-vs-divide position problem).
+	void update_expression_position(const token& into);
 	void scan_shebang(std::size_t shebang_offset, token& into);
 	void scan_string(token& into);
 	void scan_template_string_part(token& into);
@@ -239,6 +247,7 @@ private:
 
 	// force identifier rather than keyword after special token
 	bool force_identifier_;
+	bool prev_ends_expression_ = false;
 
 	// lexer context stack for managing nested parsing states
 	enum lexer_context : int8_t {

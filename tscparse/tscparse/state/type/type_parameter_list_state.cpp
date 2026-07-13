@@ -22,6 +22,7 @@
 #include <tsclex/tokens/greater_token.hpp>
 #include "../../ast/type/type_parameter_node.hpp"
 #include "../../error/expected_token.hpp"
+#include "../token_helpers.hpp"
 #include "../state_result.hpp"
 #include "type_parameter_state.hpp"
 
@@ -29,10 +30,11 @@ using namespace tscc;
 using namespace tscc::parse::state;
 
 type_parameter_list_state::type_parameter_list_state(
-	ast::type_node* node)
-	: node_(node) {}
+	std::vector<std::unique_ptr<const ast::type_parameter_node>>* parameters,
+	lex::token* greater_than)
+	: parameters_(parameters), greater_than_(greater_than) {}
 
-state_result type_parameter_list_state::process(parser& /*p*/,
+state_result type_parameter_list_state::process(parser& p,
 												const lex::token& token) {
 	if (token.is<lex::tokens::newline_token>()) return state_result::stay();
 
@@ -45,13 +47,28 @@ state_result type_parameter_list_state::process(parser& /*p*/,
 		return state_result::push<type_parameter_state>().reprocess();
 	}
 
-	if (token.is<lex::tokens::comma_token>()) {
-		return state_result::push<type_parameter_state>();
+	if (token.is<lex::tokens::comma_token>() && !separator_pending_) {
+		// A trailing comma is legal (`<T,>` — the .ts generic-arrow
+		// disambiguation idiom); the next token decides.
+		separator_pending_ = true;
+		return state_result::stay();
 	}
 
 	if (token.is<lex::tokens::greater_token>()) {
-		node_->greater_than_ = token;
+		*greater_than_ = token;
 		return state_result::complete(nullptr);
+	}
+
+	if (separator_pending_) {
+		separator_pending_ = false;
+		return state_result::push<type_parameter_state>().reprocess();
+	}
+
+	if (auto split = detail::split_first_greater(p, token)) {
+		// `>=` when the list's `>` abuts a following `=`
+		// (`type A<T>= T`), or `>>`-family from a nested list.
+		*greater_than_ = std::move(split);
+		return state_result::complete(nullptr).reprocess();
 	}
 
 	throw expected_token(token.location(), "',' or '>'", token->to_string());
@@ -59,7 +76,7 @@ state_result type_parameter_list_state::process(parser& /*p*/,
 
 accept_result type_parameter_list_state::accept_child(
 	std::unique_ptr<ast::ast_node> child) {
-	node_->type_parameters_.emplace_back(
+	parameters_->emplace_back(
 		std::unique_ptr<const ast::type_parameter_node>(
 			static_cast<const ast::type_parameter_node*>(child.release())));
 	return accept_result::stay();

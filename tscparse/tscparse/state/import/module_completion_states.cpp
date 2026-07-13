@@ -17,6 +17,7 @@
  */
 
 #include "module_completion_states.hpp"
+#include "../../error/import_assertions_deprecated.hpp"
 #include <stdexcept>
 #include <tsclex/tokens/assert_token.hpp>
 #include <tsclex/tokens/close_brace_token.hpp>
@@ -43,8 +44,10 @@ public:
 		return state_result::complete(nullptr);
 	}
 
-	state_result operator()(const lex::tokens::assert_token&) const {
-		return push_attributes();
+	[[noreturn]] state_result operator()(
+		const lex::tokens::assert_token&) const {
+		// Import assertions were parsed here until their deprecation.
+		throw import_assertions_deprecated(location);
 	}
 
 	state_result operator()(const lex::tokens::with_token&) const {
@@ -73,7 +76,8 @@ private:
 	state_result push_attributes() const {
 		s_->builder_->set_attributes_keyword(token_);
 		s_->mode_ = mode::awaiting_sub;
-		return state_result::push<import_attributes_state>(s_->builder_);
+		return state_result::push<import_attributes_state>(
+			&s_->builder_->attribute_entries());
 	}
 
 	after_module_spec_state* s_;

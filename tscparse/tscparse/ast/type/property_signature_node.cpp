@@ -25,8 +25,8 @@ const tscc::lex::token* property_signature_node::readonly_keyword()
 	return readonly_ ? &readonly_ : nullptr;
 }
 
-const tscc::lex::token& property_signature_node::name() const noexcept {
-	return name_;
+const property_name& property_signature_node::name() const noexcept {
+	return *name_;
 }
 
 const tscc::lex::token* property_signature_node::question_mark()
@@ -34,6 +34,6 @@ const tscc::lex::token* property_signature_node::question_mark()
 	return question_ ? &question_ : nullptr;
 }
 
-const type_definition& property_signature_node::type() const noexcept {
-	return *type_;
+const type_definition* property_signature_node::type() const noexcept {
+	return type_.get();
 }

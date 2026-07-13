@@ -27,6 +27,7 @@
 #include <tscparse/ast/import_node.hpp>
 #include <tscparse/error/expected_token.hpp>
 #include <tscparse/error/unexpected_end_of_text.hpp>
+#include <tscparse/error/import_assertions_deprecated.hpp>
 #include "test_helpers.hpp"
 
 static const tscc::parse::ast::import_node& parse_import(
@@ -913,39 +914,13 @@ TEST_CASE("import", "[parser][import]") {
 			REQUIRE_FALSE(node.equals_name());
 		}
 
-		SECTION("import foo from \"m\" assert { type: \"json\" };") {
-			auto& node = parse_import(
-				"import foo from \"m\" assert { type: \"json\" };");
-
-			REQUIRE(node.default_binding());
-			REQUIRE(node.default_binding()
-						->is<tscc::lex::tokens::identifier_token>());
-			REQUIRE(node.default_binding().value() == "foo");
-			REQUIRE(node.module_specifier());
-			REQUIRE(node.module_specifier()
-						->is<tscc::lex::tokens::constant_value_token>());
-			REQUIRE(node.module_specifier().value() == "m");
-
-			REQUIRE(node.attributes_keyword() != nullptr);
-			REQUIRE(node.attributes_keyword()
-						->is<tscc::lex::tokens::assert_token>());
-			REQUIRE(node.attributes().size() == 1);
-			REQUIRE(node.attributes()[0].key());
-			REQUIRE(node.attributes()[0]
-						.key()
-						->is<tscc::lex::tokens::identifier_token>());
-			REQUIRE(node.attributes()[0].key().value() == "type");
-			REQUIRE(node.attributes()[0].value());
-			REQUIRE(node.attributes()[0]
-						.value()
-						->is<tscc::lex::tokens::constant_value_token>());
-			REQUIRE(node.attributes()[0].value().value() == "json");
-
-			REQUIRE(node.type_keyword() == nullptr);
-			REQUIRE_FALSE(node.namespace_name());
-			REQUIRE(node.named_specifiers().empty());
-			REQUIRE_FALSE(node.equals_name());
+		SECTION("legacy assert attributes are TS2880") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"import foo from \"m\" assert { type: \"json\" };"),
+				tscc::parse::import_assertions_deprecated);
 		}
+
 
 		SECTION(
 			"side-effect with attributes: import \"m\" with { type: \"json\" "
@@ -1227,23 +1202,13 @@ TEST_CASE("import", "[parser][import]") {
 			REQUIRE(node.attributes()[0].value().value() == "json");
 		}
 
-		SECTION("newline before assert — continues as attributes") {
-			auto& node = parse_import(
-				"import foo from \"m\"\nassert { type: \"json\" };");
-
-			REQUIRE(node.default_binding());
-			REQUIRE(node.default_binding()
-						->is<tscc::lex::tokens::identifier_token>());
-			REQUIRE(node.default_binding().value() == "foo");
-			REQUIRE(node.module_specifier());
-			REQUIRE(node.module_specifier().value() == "m");
-			REQUIRE(node.attributes_keyword() != nullptr);
-			REQUIRE(node.attributes_keyword()
-						->is<tscc::lex::tokens::assert_token>());
-			REQUIRE(node.attributes().size() == 1);
-			REQUIRE(node.attributes()[0].key().value() == "type");
-			REQUIRE(node.attributes()[0].value().value() == "json");
+		SECTION("newline before assert still binds — and is TS2880") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"import foo from \"m\"\nassert { type: \"json\" };"),
+				tscc::parse::import_assertions_deprecated);
 		}
+
 
 		SECTION("ASI: two imports separated by newline") {
 			auto r = test_utils::parse_source(

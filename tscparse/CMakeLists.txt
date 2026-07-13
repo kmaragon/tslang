@@ -1,41 +1,130 @@
 
 set(SOURCES
         tscparse/ast/declare_module_node.cpp
+        tscparse/ast/expression/array_literal_expression_node.cpp
+        tscparse/ast/expression/binary_expression_node.cpp
+        tscparse/ast/expression/call_expression_node.cpp
+        tscparse/ast/expression/class_expression_node.cpp
+        tscparse/ast/expression/conditional_expression_node.cpp
+        tscparse/ast/expression/function_expression_node.cpp
+        tscparse/ast/expression/identifier_expression_node.cpp
+        tscparse/ast/expression/jsx_expression_node.cpp
+        tscparse/ast/expression/literal_expression_node.cpp
+        tscparse/ast/expression/member_access_expression_node.cpp
+        tscparse/ast/expression/non_null_expression_node.cpp
+        tscparse/ast/expression/object_literal_expression_node.cpp
+        tscparse/ast/expression/paren_expression_node.cpp
+        tscparse/ast/expression/template_literal_expression_node.cpp
+        tscparse/ast/expression/this_expression_node.cpp
+        tscparse/ast/expression/type_assertion_expression_node.cpp
+        tscparse/ast/expression/unary_expression_node.cpp
+        tscparse/ast/expression/yield_expression_node.cpp
+        tscparse/ast/statement/block_statement_node.cpp
+        tscparse/ast/statement/expression_statement_node.cpp
+        tscparse/ast/statement/if_statement_node.cpp
+        tscparse/ast/statement/jump_statement_nodes.cpp
+        tscparse/ast/statement/loop_statement_nodes.cpp
+        tscparse/ast/statement/switch_statement_node.cpp
+        tscparse/ast/statement/try_statement_node.cpp
+        tscparse/ast/statement/variable_statement_node.cpp
         tscparse/ast/export_assignment_node.cpp
         tscparse/ast/export_star_node.cpp
+        tscparse/ast/class_member_nodes.cpp
+        tscparse/ast/class_node.cpp
+        tscparse/ast/enum_node.cpp
+        tscparse/ast/export_default_node.cpp
         tscparse/ast/exportable_node.cpp
+        tscparse/ast/function_node.cpp
         tscparse/ast/named_export_node.cpp
         tscparse/ast/import_node.cpp
+        tscparse/ast/interface_node.cpp
         tscparse/ast/module_node.cpp
         tscparse/ast/named_specifier.cpp
         tscparse/ast/namespace_node.cpp
+        tscparse/ast/parameter_node.cpp
+        tscparse/ast/property_name.cpp
+        tscparse/ast/binding_pattern.cpp
+        tscparse/ast/global_augmentation_node.cpp
         tscparse/ast/qualified_name.cpp
         tscparse/ast/source_file_node.cpp
+        tscparse/ast/type/accessor_signature_node.cpp
         tscparse/ast/type/array_type_node.cpp
+        tscparse/ast/type/call_signature_node.cpp
+        tscparse/ast/type/construct_signature_node.cpp
+        tscparse/ast/type/constructor_type_node.cpp
+        tscparse/ast/type/function_type_node.cpp
+        tscparse/ast/type/import_type_node.cpp
+        tscparse/ast/type/conditional_type_node.cpp
         tscparse/ast/type/index_signature_node.cpp
+        tscparse/ast/type/indexed_access_type_node.cpp
+        tscparse/ast/type/infer_type_node.cpp
         tscparse/ast/type/intersection_type_node.cpp
         tscparse/ast/type/keyword_type_node.cpp
         tscparse/ast/type/literal_type_node.cpp
+        tscparse/ast/type/method_signature_node.cpp
         tscparse/ast/type/object_type_node.cpp
         tscparse/ast/type/property_signature_node.cpp
+        tscparse/ast/type/template_literal_type_node.cpp
 
         tscparse/ast/type/this_type_node.cpp
         tscparse/ast/type_node.cpp
         tscparse/ast/type/tuple_type_node.cpp
+        tscparse/ast/type/type_operator_node.cpp
         tscparse/ast/type/type_parameter_node.cpp
+        tscparse/ast/type/type_predicate_node.cpp
+        tscparse/ast/type/type_query_node.cpp
         tscparse/ast/type/type_reference_node.cpp
         tscparse/ast/type/union_type_node.cpp
+        tscparse/error/computed_property_name_in_interface_must_be_literal.cpp
+        tscparse/error/constructor_type_must_be_parenthesized_in_intersection.cpp
+        tscparse/error/constructor_type_must_be_parenthesized_in_union.cpp
         tscparse/error/declare_in_ambient_context.cpp
         tscparse/error/declaration_or_statement_expected.cpp
+        tscparse/error/decorators_are_not_valid_here.cpp
         tscparse/error/duplicate_default_export.cpp
+        tscparse/error/async_modifier_in_ambient_context.cpp
+        tscparse/error/catch_or_finally_expected.cpp
+        tscparse/error/ambient_context_errors.cpp
+        tscparse/error/destructuring_pattern_expected.cpp
+        tscparse/error/expression_precedence_errors.cpp
+        tscparse/error/import_assertions_deprecated.cpp
+        tscparse/error/invalid_meta_property.cpp
+        tscparse/error/parameter_initializer_errors.cpp
+        tscparse/error/statement_placement_errors.cpp
+        tscparse/error/trailing_comma_not_allowed.cpp
         tscparse/error/expected_token.cpp
+        tscparse/error/expression_expected.cpp
+        tscparse/error/identifier_expected.cpp
+        tscparse/error/jump_statement_errors.cpp
+        tscparse/error/statements_not_allowed_in_ambient.cpp
+        tscparse/error/mapped_type_may_not_declare_properties.cpp
         tscparse/error/export_assignment_conflicts.cpp
         tscparse/error/export_assignment_not_at_top_level.cpp
         tscparse/error/export_default_not_at_top_level.cpp
+        tscparse/error/extends_clause_already_seen.cpp
+        tscparse/error/function_type_must_be_parenthesized_in_intersection.cpp
+        tscparse/error/get_accessor_cannot_have_parameters.cpp
+        tscparse/error/function_type_must_be_parenthesized_in_union.cpp
+        tscparse/error/infer_only_in_conditional_extends.cpp
+        tscparse/error/labeled_tuple_element_question_after_type.cpp
+        tscparse/error/interface_cannot_have_implements.cpp
+        tscparse/error/modifier_already_seen.cpp
+        tscparse/error/modifier_cannot_appear_on_type_member.cpp
+        tscparse/error/private_identifiers_cannot_be_used_as_parameters.cpp
+        tscparse/error/private_identifiers_not_allowed_outside_class_bodies.cpp
+        tscparse/error/property_or_signature_expected.cpp
+        tscparse/error/readonly_only_on_array_and_tuple_types.cpp
+        tscparse/error/readonly_only_on_property_or_index.cpp
+        tscparse/error/rest_element_type_must_be_array.cpp
+        tscparse/error/set_accessor_cannot_have_return_type.cpp
+        tscparse/error/set_accessor_must_have_one_parameter.cpp
+        tscparse/error/tuple_member_cannot_be_optional_and_rest.cpp
         tscparse/error/unexpected_end_of_text.cpp
+        tscparse/state/declare/declare_global_state.cpp
         tscparse/state/declare/declare_module_header_state.cpp
         tscparse/state/declare/declare_module_state.cpp
         tscparse/state/export/export_assignment_state.cpp
+        tscparse/state/export/export_default_state.cpp
         tscparse/state/export/export_star_chain_states.cpp
         tscparse/state/export/export_star_state.cpp
         tscparse/state/export/named_export_chain_states.cpp
@@ -50,36 +139,77 @@ set(SOURCES
         tscparse/state/import/named_import_state.cpp
         tscparse/state/import/namespace_import_states.cpp
         tscparse/state/namespace/namespace_header_state.cpp
+        tscparse/state/expression/array_literal_state.cpp
+        tscparse/state/expression/async_dispatch_state.cpp
+        tscparse/state/expression/assignment_expression_state.cpp
+        tscparse/state/expression/binary_expression_state.cpp
+        tscparse/state/expression/conditional_expression_state.cpp
+        tscparse/state/expression/expression_state.cpp
+        tscparse/state/expression/lhs_expression_state.cpp
+        tscparse/state/expression/object_literal_state.cpp
+        tscparse/state/expression/paren_or_arrow_state.cpp
+        tscparse/state/expression/primary_expression_state.cpp
+        tscparse/state/expression/template_literal_expression_state.cpp
+        tscparse/state/expression/unary_expression_state.cpp
+        tscparse/state/statement/block_state.cpp
+        tscparse/state/statement/contextual_dispatch_states.cpp
+        tscparse/state/statement/control_flow_states.cpp
+        tscparse/state/statement/expression_statement_state.cpp
+        tscparse/state/statement/jump_statement_states.cpp
+        tscparse/state/statement/switch_statement_state.cpp
+        tscparse/state/statement/try_statement_state.cpp
+        tscparse/state/statement/variable_statement_state.cpp
         tscparse/state/specifier/specifier_alias_state.cpp
         tscparse/state/specifier/specifier_head_state.cpp
         tscparse/state/specifier/specifier_list_state.cpp
         tscparse/state/specifier/specifier_resolve_type_state.cpp
         tscparse/state/specifier/specifier_state.cpp
+        tscparse/state/type/function_type_state.cpp
+        tscparse/state/type/infer_type_state.cpp
+        tscparse/state/type/import_type_state.cpp
+        tscparse/state/type/template_literal_type_state.cpp
         tscparse/state/type/type_argument_list_state.cpp
         tscparse/state/type/type_expression_state.cpp
         tscparse/state/type/type_header_state.cpp
         tscparse/state/type/type_index_signature_state.cpp
         tscparse/state/type/type_intersection_state.cpp
+        tscparse/state/type/type_mapped_state.cpp
         tscparse/state/type/type_object_state.cpp
         tscparse/state/type/type_operator_state.cpp
-        tscparse/state/type/type_paren_state.cpp
+        tscparse/state/type/type_paren_or_function_state.cpp
         tscparse/state/type/type_parameter_list_state.cpp
         tscparse/state/type/type_parameter_state.cpp
+        tscparse/state/type/parameter_list_state.cpp
+        tscparse/state/type/parameter_state.cpp
         tscparse/state/type/tuple_element_states.cpp
         tscparse/state/type/type_postfix_state.cpp
         tscparse/state/type/type_primary_state.cpp
         tscparse/state/type/type_property_signature_state.cpp
+        tscparse/state/type/type_query_state.cpp
         tscparse/state/type/type_reference_state.cpp
+        tscparse/state/type/return_type_state.cpp
+        tscparse/state/type/type_signature_states.cpp
         tscparse/state/type/type_tuple_state.cpp
         tscparse/state/type/type_union_state.cpp
+        tscparse/state/binding_pattern_state.cpp
+        tscparse/state/decorated_class_state.cpp
+        tscparse/state/expression/angle_expression_state.cpp
+        tscparse/state/expression/binding_pattern_reread.cpp
+        tscparse/state/expression/import_expression_state.cpp
+        tscparse/state/expression/jsx_element_state.cpp
+        tscparse/state/class_state.cpp
+        tscparse/state/enum_state.cpp
         tscparse/state/declare_state.cpp
         tscparse/state/export_state.cpp
+        tscparse/state/function_state.cpp
         tscparse/state/multiline_state.cpp
         tscparse/state/import_state.cpp
+        tscparse/state/interface_state.cpp
         tscparse/state/module_scope_state.cpp
         tscparse/state/namespace_state.cpp
         tscparse/state/parser_state.cpp
         tscparse/state/state_result.cpp
+        tscparse/state/token_helpers.cpp
         tscparse/state/type_state.cpp
         tscparse/error.cpp
         tscparse/parser.cpp
@@ -88,26 +218,80 @@ set(SOURCES
 set(HEADERS
         tscparse/ast/ast_node.hpp
         tscparse/ast/declare_module_node.hpp
+        tscparse/ast/expression/array_literal_expression_node.hpp
+        tscparse/ast/expression/arrow_function_expression_node.hpp
+        tscparse/ast/expression/binary_expression_node.hpp
+        tscparse/ast/expression/call_expression_node.hpp
+        tscparse/ast/expression/conditional_expression_node.hpp
+        tscparse/ast/expression/expression_context.hpp
+        tscparse/ast/expression/class_expression_node.hpp
+        tscparse/ast/expression/expression_node.hpp
+        tscparse/ast/expression/function_expression_node.hpp
+        tscparse/ast/expression/identifier_expression_node.hpp
+        tscparse/ast/expression/jsx_expression_node.hpp
+        tscparse/ast/expression/literal_expression_node.hpp
+        tscparse/ast/expression/member_access_expression_node.hpp
+        tscparse/ast/expression/non_null_expression_node.hpp
+        tscparse/ast/expression/object_literal_expression_node.hpp
+        tscparse/ast/expression/paren_expression_node.hpp
+        tscparse/ast/expression/template_literal_expression_node.hpp
+        tscparse/ast/expression/this_expression_node.hpp
+        tscparse/ast/expression/type_assertion_expression_node.hpp
+        tscparse/ast/expression/unary_expression_node.hpp
+        tscparse/ast/expression/yield_expression_node.hpp
+        tscparse/ast/statement/block_statement_node.hpp
+        tscparse/ast/statement/expression_statement_node.hpp
+        tscparse/ast/statement/if_statement_node.hpp
+        tscparse/ast/statement/jump_statement_nodes.hpp
+        tscparse/ast/statement/loop_statement_nodes.hpp
+        tscparse/ast/statement/statement_context.hpp
+        tscparse/ast/statement/statement_node.hpp
+        tscparse/ast/statement/switch_statement_node.hpp
+        tscparse/ast/statement/try_statement_node.hpp
+        tscparse/ast/statement/variable_statement_node.hpp
         tscparse/ast/export_assignment_node.hpp
         tscparse/ast/export_star_node.hpp
+        tscparse/ast/class_member_nodes.hpp
+        tscparse/ast/class_node.hpp
+        tscparse/ast/enum_node.hpp
+        tscparse/ast/export_default_node.hpp
         tscparse/ast/exportable_node.hpp
+        tscparse/ast/function_node.hpp
         tscparse/ast/named_export_node.hpp
         tscparse/ast/import_node.hpp
+        tscparse/ast/interface_node.hpp
         tscparse/ast/lexeme.hpp
         tscparse/ast/lexeme_visitors.ipp
         tscparse/ast/module_node.hpp
         tscparse/ast/named_specifier.hpp
         tscparse/ast/namespace_node.hpp
+        tscparse/ast/parameter_node.hpp
+        tscparse/ast/property_name.hpp
+        tscparse/ast/binding_pattern.hpp
+        tscparse/ast/decorator.hpp
+        tscparse/ast/global_augmentation_node.hpp
         tscparse/ast/qualified_name.hpp
         tscparse/ast/source_file_node.hpp
         tscparse/ast/type_node.hpp
+        tscparse/ast/type/accessor_signature_node.hpp
         tscparse/ast/type/array_type_node.hpp
+        tscparse/ast/type/call_signature_node.hpp
+        tscparse/ast/type/construct_signature_node.hpp
+        tscparse/ast/type/constructor_type_node.hpp
+        tscparse/ast/type/function_type_node.hpp
+        tscparse/ast/type/import_type_node.hpp
+        tscparse/ast/type/conditional_type_node.hpp
         tscparse/ast/type/index_signature_node.hpp
+        tscparse/ast/type/indexed_access_type_node.hpp
+        tscparse/ast/type/infer_type_node.hpp
         tscparse/ast/type/intersection_type_node.hpp
         tscparse/ast/type/keyword_type_node.hpp
         tscparse/ast/type/literal_type_node.hpp
+        tscparse/ast/type/mapped_type_node.hpp
+        tscparse/ast/type/method_signature_node.hpp
         tscparse/ast/type/object_type_node.hpp
         tscparse/ast/type/property_signature_node.hpp
+        tscparse/ast/type/template_literal_type_node.hpp
 
         tscparse/ast/type/this_type_node.hpp
         tscparse/ast/type/tuple_element_node.hpp
@@ -115,18 +299,59 @@ set(HEADERS
         tscparse/ast/type/type_definition.hpp
         tscparse/ast/type/type_context.hpp
         tscparse/ast/type/type_member_node.hpp
+        tscparse/ast/type/type_operator_node.hpp
         tscparse/ast/type/type_parameter_node.hpp
+        tscparse/ast/type/type_predicate_node.hpp
+        tscparse/ast/type/type_query_node.hpp
         tscparse/ast/type/type_reference_node.hpp
         tscparse/ast/type/union_type_node.hpp
+        tscparse/error/computed_property_name_in_interface_must_be_literal.hpp
+        tscparse/error/constructor_type_must_be_parenthesized_in_intersection.hpp
+        tscparse/error/constructor_type_must_be_parenthesized_in_union.hpp
         tscparse/error/declare_in_ambient_context.hpp
         tscparse/error/declaration_or_statement_expected.hpp
+        tscparse/error/decorators_are_not_valid_here.hpp
         tscparse/error/duplicate_default_export.hpp
+        tscparse/error/async_modifier_in_ambient_context.hpp
+        tscparse/error/catch_or_finally_expected.hpp
+        tscparse/error/ambient_context_errors.hpp
+        tscparse/error/destructuring_pattern_expected.hpp
+        tscparse/error/expression_precedence_errors.hpp
+        tscparse/error/import_assertions_deprecated.hpp
+        tscparse/error/invalid_meta_property.hpp
+        tscparse/error/parameter_initializer_errors.hpp
+        tscparse/error/statement_placement_errors.hpp
+        tscparse/error/trailing_comma_not_allowed.hpp
         tscparse/error/expected_token.hpp
+        tscparse/error/expression_expected.hpp
+        tscparse/error/identifier_expected.hpp
+        tscparse/error/jump_statement_errors.hpp
+        tscparse/error/statements_not_allowed_in_ambient.hpp
+        tscparse/error/mapped_type_may_not_declare_properties.hpp
         tscparse/error/export_assignment_conflicts.hpp
         tscparse/error/export_assignment_not_at_top_level.hpp
         tscparse/error/export_default_not_at_top_level.hpp
+        tscparse/error/extends_clause_already_seen.hpp
+        tscparse/error/function_type_must_be_parenthesized_in_intersection.hpp
+        tscparse/error/get_accessor_cannot_have_parameters.hpp
+        tscparse/error/function_type_must_be_parenthesized_in_union.hpp
+        tscparse/error/infer_only_in_conditional_extends.hpp
+        tscparse/error/labeled_tuple_element_question_after_type.hpp
+        tscparse/error/interface_cannot_have_implements.hpp
+        tscparse/error/modifier_already_seen.hpp
+        tscparse/error/modifier_cannot_appear_on_type_member.hpp
+        tscparse/error/private_identifiers_cannot_be_used_as_parameters.hpp
+        tscparse/error/private_identifiers_not_allowed_outside_class_bodies.hpp
+        tscparse/error/property_or_signature_expected.hpp
+        tscparse/error/readonly_only_on_array_and_tuple_types.hpp
+        tscparse/error/readonly_only_on_property_or_index.hpp
+        tscparse/error/rest_element_type_must_be_array.hpp
+        tscparse/error/set_accessor_cannot_have_return_type.hpp
+        tscparse/error/set_accessor_must_have_one_parameter.hpp
+        tscparse/error/tuple_member_cannot_be_optional_and_rest.hpp
         tscparse/error/unexpected_end_of_text.hpp
         tscparse/state/export/export_assignment_state.hpp
+        tscparse/state/export/export_default_state.hpp
         tscparse/state/export/export_star_chain_states.hpp
         tscparse/state/export/export_star_state.hpp
         tscparse/state/export/named_export_chain_states.hpp
@@ -141,31 +366,72 @@ set(HEADERS
         tscparse/state/import/named_import_state.hpp
         tscparse/state/import/namespace_import_states.hpp
         tscparse/state/namespace/namespace_header_state.hpp
+        tscparse/state/expression/array_literal_state.hpp
+        tscparse/state/expression/async_dispatch_state.hpp
+        tscparse/state/expression/assignment_expression_state.hpp
+        tscparse/state/expression/binary_expression_state.hpp
+        tscparse/state/expression/conditional_expression_state.hpp
+        tscparse/state/expression/expression_state.hpp
+        tscparse/state/expression/lhs_expression_state.hpp
+        tscparse/state/expression/object_literal_state.hpp
+        tscparse/state/expression/paren_or_arrow_state.hpp
+        tscparse/state/expression/primary_expression_state.hpp
+        tscparse/state/expression/template_literal_expression_state.hpp
+        tscparse/state/expression/unary_expression_state.hpp
+        tscparse/state/statement/block_state.hpp
+        tscparse/state/statement/contextual_dispatch_states.hpp
+        tscparse/state/statement/control_flow_states.hpp
+        tscparse/state/statement/expression_statement_state.hpp
+        tscparse/state/statement/jump_statement_states.hpp
+        tscparse/state/statement/statement_visitor.hpp
+        tscparse/state/statement/switch_statement_state.hpp
+        tscparse/state/statement/try_statement_state.hpp
+        tscparse/state/statement/variable_statement_state.hpp
         tscparse/state/specifier/specifier_alias_state.hpp
         tscparse/state/specifier/specifier_head_state.hpp
         tscparse/state/specifier/specifier_list_state.hpp
         tscparse/state/specifier/specifier_resolve_type_state.hpp
         tscparse/state/specifier/specifier_state.hpp
+        tscparse/state/type/function_type_state.hpp
+        tscparse/state/type/infer_type_state.hpp
+        tscparse/state/type/import_type_state.hpp
+        tscparse/state/type/template_literal_type_state.hpp
         tscparse/state/type/type_argument_list_state.hpp
         tscparse/state/type/type_expression_state.hpp
         tscparse/state/type/type_header_state.hpp
         tscparse/state/type/type_index_signature_state.hpp
         tscparse/state/type/type_intersection_state.hpp
+        tscparse/state/type/type_mapped_state.hpp
         tscparse/state/type/type_object_state.hpp
         tscparse/state/type/type_operator_state.hpp
-        tscparse/state/type/type_paren_state.hpp
+        tscparse/state/type/type_paren_or_function_state.hpp
         tscparse/state/type/type_parameter_list_state.hpp
         tscparse/state/type/type_parameter_state.hpp
+        tscparse/state/type/parameter_list_state.hpp
+        tscparse/state/type/parameter_state.hpp
         tscparse/state/type/tuple_element_states.hpp
         tscparse/state/type/type_postfix_state.hpp
         tscparse/state/type/type_primary_state.hpp
         tscparse/state/type/type_property_signature_state.hpp
+        tscparse/state/type/type_query_state.hpp
         tscparse/state/type/type_reference_state.hpp
+        tscparse/state/type/return_type_state.hpp
+        tscparse/state/type/type_signature_states.hpp
         tscparse/state/type/type_tuple_state.hpp
         tscparse/state/type/type_union_state.hpp
+        tscparse/state/binding_pattern_state.hpp
+        tscparse/state/decorated_class_state.hpp
+        tscparse/state/expression/angle_expression_state.hpp
+        tscparse/state/expression/binding_pattern_reread.hpp
+        tscparse/state/expression/import_expression_state.hpp
+        tscparse/state/expression/jsx_element_state.hpp
+        tscparse/state/class_state.hpp
+        tscparse/state/enum_state.hpp
         tscparse/state/export_state.hpp
+        tscparse/state/function_state.hpp
         tscparse/state/multiline_state.hpp
         tscparse/state/import_state.hpp
+        tscparse/state/interface_state.hpp
         tscparse/state/module_scope_state.hpp
         tscparse/state/module_scope_visitor.hpp
         tscparse/state/namespace_state.hpp
@@ -180,7 +446,7 @@ set(HEADERS
         tscparse/trivia_index.hpp
 )
 
-add_library(tscparse ${SOURCES})
+add_library(tscparse STATIC ${SOURCES})
 target_include_directories(tscparse INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(tscparse tsccore tsclex)
 

@@ -19,33 +19,48 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 #include <tsclex/token.hpp>
+#include "../../ast/parameter_node.hpp"
 #include "../../ast/type/type_context.hpp"
 #include "../../ast/type/type_definition.hpp"
+#include "../../ast/type/type_parameter_node.hpp"
 #include "../parser_state.hpp"
 
 namespace tscc::parse::state {
 
 /**
- * \brief Parses parenthesized type expressions `(T)`
+ * \brief Parses unambiguous function and constructor types
  *
- * Consumes `(`, parses the inner type expression, expects `)`, and
- * completes with the inner type directly (no wrapper node).
- * Phase 3 will add disambiguation with function types `(a: A) => B`.
+ * Entered (with reprocess) when a type primary position sees a token
+ * that can only begin function/constructor type notation: `<` (generic
+ * function type), `new`, or `abstract` (abstract constructor type).
+ * The ambiguous `(` start is handled by type_paren_or_function_state.
+ * Grammar: `abstract? new? <TP>? ( Params ) => Type`.
  */
-class type_paren_state : public parser_state {
+class function_type_state : public parser_state {
 public:
-	type_paren_state(lex::token open_paren, ast::type_context ctx);
+	explicit function_type_state(ast::type_context ctx);
 
 	state_result process(parser& p, const lex::token& token) override;
 
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
 
 private:
-	lex::token open_paren_;
 	ast::type_context ctx_;
-	bool init_done_ = false;
-	std::unique_ptr<const ast::type_definition> inner_;
+	lex::token abstract_;
+	lex::token new_;
+	lex::token less_than_;
+	std::vector<std::unique_ptr<const ast::type_parameter_node>>
+		type_parameters_;
+	lex::token greater_than_;
+	lex::token open_paren_;
+	std::vector<std::unique_ptr<const ast::parameter_node>> parameters_;
+	lex::token close_paren_;
+	lex::token arrow_;
+	bool header_done_ = false;
+	bool params_done_ = false;
+	bool return_pushed_ = false;
 };
 
 }  // namespace tscc::parse::state

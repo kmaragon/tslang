@@ -35,4 +35,36 @@ public:
 	error_code code() const noexcept override;
 };
 
+/**
+ * \brief Corresponds to TypeScript error TS17002:
+ * "Expected corresponding JSX closing tag for '{0}'."
+ *
+ * Raised at the closing tag when its name matches neither the open
+ * element nor that element's parent.
+ */
+class expected_jsx_closing_tag : public lex_error {
+	std::string msg_;
+
+public:
+	expected_jsx_closing_tag(const source_location& location,
+							 const std::string_view& element);
+
+	const char* what() const noexcept override;
+
+	error_code code() const noexcept override;
+};
+
+/**
+ * \brief Corresponds to TypeScript error TS17015:
+ * "Expected corresponding closing tag for JSX fragment."
+ */
+class no_jsx_fragment_closing_tag : public lex_error {
+public:
+	explicit no_jsx_fragment_closing_tag(const source_location& location);
+
+	const char* what() const noexcept override;
+
+	error_code code() const noexcept override;
+};
+
 }  // namespace tscc::lex

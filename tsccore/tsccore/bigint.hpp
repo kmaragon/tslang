@@ -20,7 +20,15 @@
 
 namespace tscc {
 
-// TODO - consider using a class to support even larger values
+/**
+ * \brief Integer storage for lexed numeric and bigint literal values
+ *
+ * KNOWN LIMITATION: TypeScript bigint literals are arbitrary
+ * precision, so values beyond 64 bits do not fit this representation.
+ * That is acceptable while the compiler only parses (the token also
+ * preserves the source text), but code generation for bigint requires
+ * an arbitrary-precision class here before literals can be evaluated.
+ */
 using tscc_big_int = long long;
 
 }  // namespace tscc

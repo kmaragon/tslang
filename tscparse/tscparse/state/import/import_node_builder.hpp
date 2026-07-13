@@ -43,7 +43,16 @@ public:
 							 lex::token alias);
 	void set_module_specifier(lex::token tok);
 	void set_attributes_keyword(lex::token tok);
-	void add_attribute(lex::token key, lex::token value);
+
+	/**
+	 * \brief Access the attribute entry list for direct population
+	 *
+	 * Used by import_attributes_state, which is shared with import types
+	 * and therefore writes into a plain vector rather than through the
+	 * builder.
+	 */
+	[[nodiscard]] std::vector<ast::import_attribute>& attribute_entries();
+
 	void set_equals_name(lex::token tok);
 	void init_require();
 	void set_require_module_specifier(lex::token tok);

@@ -17,6 +17,7 @@
  */
 
 #include "type_primary_state.hpp"
+#include <tsclex/tokens/abstract_token.hpp>
 #include <tsclex/tokens/any_token.hpp>
 #include <tsclex/tokens/newline_token.hpp>
 #include <tsclex/tokens/bigint_token.hpp>
@@ -24,7 +25,11 @@
 #include <tsclex/tokens/constant_value_token.hpp>
 #include <tsclex/tokens/false_token.hpp>
 #include <tsclex/tokens/identifier_token.hpp>
+#include <tsclex/tokens/import_token.hpp>
+#include <tsclex/tokens/interpolated_string_start_token.hpp>
+#include <tsclex/tokens/less_token.hpp>
 #include <tsclex/tokens/minus_token.hpp>
+#include <tsclex/tokens/new_token.hpp>
 #include <tsclex/tokens/never_token.hpp>
 #include <tsclex/tokens/null_token.hpp>
 #include <tsclex/tokens/number_token.hpp>
@@ -36,6 +41,7 @@
 #include <tsclex/tokens/symbol_token.hpp>
 #include <tsclex/tokens/this_token.hpp>
 #include <tsclex/tokens/true_token.hpp>
+#include <tsclex/tokens/typeof_token.hpp>
 #include <tsclex/tokens/undefined_token.hpp>
 #include <tsclex/tokens/unknown_token.hpp>
 #include <tsclex/tokens/void_token.hpp>
@@ -45,8 +51,12 @@
 #include "../../error/expected_token.hpp"
 #include "../state_result.hpp"
 #include "../token_helpers.hpp"
+#include "function_type_state.hpp"
+#include "import_type_state.hpp"
+#include "template_literal_type_state.hpp"
 #include "type_object_state.hpp"
-#include "type_paren_state.hpp"
+#include "type_paren_or_function_state.hpp"
+#include "type_query_state.hpp"
 #include "type_reference_state.hpp"
 #include "type_tuple_state.hpp"
 
@@ -60,9 +70,13 @@ enum class primary_action {
 	negative_literal,
 	this_type,
 	type_reference,
-	open_paren,
+	typeof_query,
+	import_type,
+	paren_or_function,
+	function_or_constructor,
 	object_type,
 	tuple_type,
+	template_literal,
 	error,
 };
 
@@ -87,15 +101,15 @@ struct primary_classifier {
 	primary_action operator()(const tscc::lex::tokens::minus_token&) const { return primary_action::negative_literal; }
 	primary_action operator()(const tscc::lex::tokens::this_token&) const { return primary_action::this_type; }
 	primary_action operator()(const tscc::lex::tokens::identifier_token&) const { return primary_action::type_reference; }
-	primary_action operator()(const tscc::lex::tokens::open_paren_token&) const { return primary_action::open_paren; }
+	primary_action operator()(const tscc::lex::tokens::typeof_token&) const { return primary_action::typeof_query; }
+	primary_action operator()(const tscc::lex::tokens::import_token&) const { return primary_action::import_type; }
+	primary_action operator()(const tscc::lex::tokens::open_paren_token&) const { return primary_action::paren_or_function; }
+	primary_action operator()(const tscc::lex::tokens::less_token&) const { return primary_action::function_or_constructor; }
+	primary_action operator()(const tscc::lex::tokens::new_token&) const { return primary_action::function_or_constructor; }
+	primary_action operator()(const tscc::lex::tokens::abstract_token&) const { return primary_action::function_or_constructor; }
 	primary_action operator()(const tscc::lex::tokens::open_brace_token&) const { return primary_action::object_type; }
 	primary_action operator()(const tscc::lex::tokens::open_bracket_token&) const { return primary_action::tuple_type; }
-
-	// TODO: Add classifier cases for the remaining primary type forms:
-	// - typeof_token -> typeof query `typeof x`
-	// - no_substitution_template_literal / template_head -> template literal type `` `hello ${T}` ``
-	// - new_token -> constructor type `new (args) => T`
-	// - import_token -> import type `import("path").Type`
+	primary_action operator()(const tscc::lex::tokens::interpolated_string_start_token&) const { return primary_action::template_literal; }
 
 	primary_action operator()(const tscc::lex::tokens::basic_token&) const { return primary_action::error; }
 };
@@ -139,14 +153,26 @@ state_result type_primary_state::process(parser& /*p*/,
 	case primary_action::type_reference:
 		return state_result::push<type_reference_state>(ctx_).reprocess();
 
-	case primary_action::open_paren:
-		return state_result::push<type_paren_state>(token, ctx_);
+	case primary_action::typeof_query:
+		return state_result::push<type_query_state>(token, ctx_);
+
+	case primary_action::import_type:
+		return state_result::push<import_type_state>(token, ctx_);
+
+	case primary_action::paren_or_function:
+		return state_result::push<type_paren_or_function_state>(token, ctx_);
+
+	case primary_action::function_or_constructor:
+		return state_result::push<function_type_state>(ctx_).reprocess();
 
 	case primary_action::object_type:
 		return state_result::push<type_object_state>(token, ctx_);
 
 	case primary_action::tuple_type:
 		return state_result::push<type_tuple_state>(token, ctx_);
+
+	case primary_action::template_literal:
+		return state_result::push<template_literal_type_state>(token, ctx_);
 
 	case primary_action::error:
 		throw expected_token(token.location(), "type", token->to_string());

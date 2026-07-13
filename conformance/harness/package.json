@@ -1,0 +1,8 @@
+{
+  "name": "tscc-conformance-harness",
+  "private": true,
+  "description": "Pins the official TypeScript compiler the conformance harness compares against.",
+  "dependencies": {
+    "typescript": "6.0.3"
+  }
+}

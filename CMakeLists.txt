@@ -33,6 +33,7 @@ add_subdirectory(tscctypes)
 add_subdirectory(tsclex)
 add_subdirectory(tscparse)
 add_subdirectory(tscfakes)
+add_subdirectory(conformance)
 
 find_package(Doxygen OPTIONAL_COMPONENTS dot)
 if(DOXYGEN_FOUND)

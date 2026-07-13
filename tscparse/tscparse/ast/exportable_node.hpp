@@ -45,8 +45,28 @@ public:
 	 */
 	void set_export_keyword(lex::token token) noexcept;
 
+	/**
+	 * \brief Get the ambient `declare` keyword token, if present
+	 * \return Pointer to the token, or nullptr if no `declare` prefix
+	 *
+	 * Used by the declarations that receive their ambient marker from
+	 * declare_state's accept (functions, classes, enums); the older
+	 * node types carry it in their own fields instead.
+	 */
+	[[nodiscard]] const lex::token* declare_keyword() const noexcept {
+		return declare_keyword_ ? &declare_keyword_ : nullptr;
+	}
+
+	/**
+	 * \brief Set the ambient `declare` keyword token
+	 */
+	void set_declare_keyword(lex::token token) noexcept {
+		declare_keyword_ = std::move(token);
+	}
+
 private:
 	lex::token export_keyword_;
+	lex::token declare_keyword_;
 };
 
 }  // namespace tscc::parse::ast

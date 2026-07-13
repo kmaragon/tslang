@@ -31,11 +31,13 @@
 #include <tsclex/tokens/type_token.hpp>
 #include "../../error/expected_token.hpp"
 #include "../state_result.hpp"
+#include "../token_helpers.hpp"
 
 using namespace tscc::parse::state;
 
-import_attributes_state::import_attributes_state(import_node_builder* builder)
-	: builder_(builder) {}
+import_attributes_state::import_attributes_state(
+	std::vector<ast::import_attribute>* into)
+	: into_(into) {}
 
 class import_attributes_state::expect_open_brace_visitor
 	: public basic_state_visitor {
@@ -148,7 +150,12 @@ public:
 		: basic_state_visitor(s, loc), s_(s), token_(token) {}
 
 	state_result operator()(const lex::tokens::constant_value_token&) const {
-		s_->builder_->add_attribute(std::move(*s_->pending_key_), token_);
+		lex::token key = std::move(*s_->pending_key_);
+		detail::normalize_identifier(key);
+		ast::import_attribute attr;
+		attr.key_ = std::move(key);
+		attr.value_ = token_;
+		s_->into_->emplace_back(std::move(attr));
 		s_->pending_key_.reset();
 		s_->phase_ = phase::after_value;
 		return state_result::stay();

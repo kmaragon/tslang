@@ -56,6 +56,18 @@ public:
 		named_export      = exportable_flag | 9,
 		type_member     = 10,
 		tuple_element   = 12,
+		interface_kind  = exportable_flag | 13,
+		parameter       = 14,
+		expression      = 15,
+		statement       = 16,
+		function_kind   = exportable_flag | 17,
+		class_kind      = exportable_flag | 18,
+		class_member    = 19,
+		enum_kind       = exportable_flag | 20,
+		export_default  = 21,
+		export_as_namespace = 22,
+		binding_pattern_kind = 23,
+		global_augmentation = 24,
 	};
 
 	/**

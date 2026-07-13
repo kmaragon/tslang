@@ -49,11 +49,16 @@ private:
 	friend class tuple_element_dispatch_state;
 	friend class tuple_element_after_identifier_state;
 	friend class tuple_element_after_question_state;
+	friend class tuple_element_label_type_state;
 
 	std::unique_ptr<ast::tuple_element_node> node_;
 	ast::type_context ctx_;
 	lex::token captured_identifier_;
+	// First token of a labeled element's type — anchors TS5086, which
+	// Microsoft reports on the type node rather than the `?` itself.
+	lex::source_location label_type_start_;
 	bool started_ = false;
+	bool type_done_ = false;
 };
 
 /**
@@ -112,32 +117,6 @@ private:
 };
 
 /**
- * \brief Parses a captured-identifier type reference and any array postfix
- *
- * Used by the fall-through paths of `tuple_element_after_identifier_state`
- * where the captured identifier is the start of a bare type. Pushes a
- * pre-seeded `type_reference_state` to consume the rest of the qualified
- * name and any generics, then wraps the result in `type_postfix_state`
- * when the next token is `[` so that array suffixes like `T[]` and
- * `T<U>[]` are absorbed before the element completes.
- */
-class tuple_element_ref_tail_state : public parser_state {
-public:
-	tuple_element_ref_tail_state(lex::token first_segment,
-								 ast::type_context ctx);
-
-	state_result process(parser& p, const lex::token& token) override;
-	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
-
-private:
-	ast::type_context ctx_;
-	lex::token first_segment_;
-	std::unique_ptr<const ast::type_definition> base_;
-	bool ref_pushed_ = false;
-	bool ref_done_ = false;
-};
-
-/**
  * \brief Dispatches the token after a captured-identifier + `?` lookahead
  *
  *   `:` → labeled-optional path.
@@ -154,6 +133,24 @@ private:
 	tuple_element_state* coord_;
 
 	class visitor;
+};
+
+/**
+ * \brief Records where a labeled element's type begins, then parses it
+ *
+ * Entered after the label's `:`. Captures the first type token's
+ * location into the coordinator (the anchor for TS5086) before
+ * delegating to the type expression ladder.
+ */
+class tuple_element_label_type_state : public parser_state {
+public:
+	explicit tuple_element_label_type_state(tuple_element_state* coord);
+
+	state_result process(parser& p, const lex::token& token) override;
+	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
+
+private:
+	tuple_element_state* coord_;
 };
 
 }  // namespace tscc::parse::state

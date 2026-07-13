@@ -19,7 +19,9 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <tsclex/token.hpp>
+#include "../../ast/type/mapped_type_node.hpp"
 #include "../../ast/type/object_type_node.hpp"
 #include "../../ast/type/type_context.hpp"
 #include "../parser_state.hpp"
@@ -32,10 +34,26 @@ namespace tscc::parse::state {
  * Pushed by type_primary_state on `{`. Absorbs member-list separators
  * (`;`, `,`, newline) directly at this level, pushes a
  * type_object_member_state for each member, and completes on `}`.
+ *
+ * When a member turns out to be a mapped type member (`[K in T]`), the
+ * whole braced construct is a mapped type — the object node is
+ * discarded in favour of the mapped node, and any other member is
+ * TS7061. Microsoft parses the extra members and reports from the
+ * checker; the illegality is fully syntactic, so TSCC throws at parse
+ * time, at the first offending member.
  */
 class type_object_state : public parser_state {
 public:
-	type_object_state(lex::token open_brace, ast::type_context ctx);
+	/**
+	 * \brief Start after the `{`
+	 *
+	 * \param allow_mapped whether a `[K in T]` member commits the whole
+	 *        construct as a mapped type. True for type literals; false
+	 *        for interface bodies, which never take the mapped path
+	 *        (Microsoft reads the name as an `in`-expression → TS1169).
+	 */
+	type_object_state(lex::token open_brace, ast::type_context ctx,
+					  bool allow_mapped = true);
 
 	state_result process(parser& p, const lex::token& token) override;
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
@@ -47,20 +65,36 @@ public:
 
 private:
 	std::unique_ptr<ast::object_type_node> node_;
+	std::unique_ptr<ast::mapped_type_node> mapped_;
+	std::optional<lex::source_location> first_member_loc_;
 	ast::type_context ctx_;
+	bool allow_mapped_;
+	bool mapped_separator_ok_ = false;
 };
 
 /**
  * \brief Dispatches an object type member based on its first tokens
  *
- * Handles optional `readonly`, then dispatches on the next token:
- *   `[` → index signature
- *   name-like → property signature
- *   `(`, `new`, `get`, `set` → TODO (not yet implemented)
+ * Dispatch:
+ *   `[` → index signature, entity-name computed name (`[Symbol.iterator]`),
+ *         literal computed name (`["key"]`, `[0]`), or mapped type
+ *         member (`[K in T]`); general expression computed names
+ *         (`[expr]`) await the expression grammar
+ *   `+` / `-` → mapped type readonly sign (commits once `readonly` follows)
+ *   `(`, `<` → call signature
+ *   `new` / `get` / `set` → construct/accessor (or property so named)
+ *   name-like (identifiers, literals, any keyword) → property/method
+ *
+ * Modifier keywords (`readonly`, `public`, `static`, ...) are captured
+ * and resolved against the following token: a member continuation
+ * (`:`, `?`, `(`, `<`, separators) means the keyword was the property
+ * name; anything else makes it a modifier — `readonly` is kept, the
+ * class-only ones are TS1070, and duplicates are TS1030.
  */
 class type_object_member_state : public parser_state {
 public:
-	explicit type_object_member_state(ast::type_context ctx);
+	explicit type_object_member_state(ast::type_context ctx,
+									  bool allow_mapped = true);
 
 	state_result process(parser& p, const lex::token& token) override;
 	accept_result accept_child(std::unique_ptr<ast::ast_node> child) override;
@@ -68,6 +102,9 @@ public:
 private:
 	ast::type_context ctx_;
 	lex::token readonly_;
+	lex::token pending_modifier_;
+	lex::token mapped_sign_;
+	bool allow_mapped_;
 
 	class visitor;
 };

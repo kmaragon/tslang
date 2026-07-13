@@ -165,8 +165,32 @@ TEST_CASE("namespace", "[parser][namespace]") {
 	}
 }
 
-// TODO: Tests blocked on declaration states that don't exist yet:
-// - declare namespace Foo { function bar(): void; } — signature, should succeed
-// - declare namespace Foo { function bar() { } } — body, should error
-// - declare namespace Foo { class C { method(): void; } } — should succeed
-// - declare namespace Foo { class C { method() { } } } — should error
+#include <tscparse/error/ambient_context_errors.hpp>
+
+TEST_CASE("ambient namespace bodies", "[parser][namespace]") {
+	SECTION("function signatures are legal") {
+		auto& node = parse_namespace(
+			"declare namespace Foo { function bar(): void; }");
+		REQUIRE(node.ambient());
+		REQUIRE(node.children().size() == 1);
+	}
+
+	SECTION("a function body is TS1183") {
+		REQUIRE_THROWS_AS(
+			parse_namespace("declare namespace Foo { function bar() { } }"),
+			tscc::parse::implementation_in_ambient_context);
+	}
+
+	SECTION("class method signatures are legal") {
+		auto& node = parse_namespace(
+			"declare namespace Foo { class C { method(): void; } }");
+		REQUIRE(node.children().size() == 1);
+	}
+
+	SECTION("a class method body is TS1183") {
+		REQUIRE_THROWS_AS(
+			parse_namespace(
+				"declare namespace Foo { class C { method() { } } }"),
+			tscc::parse::implementation_in_ambient_context);
+	}
+}
