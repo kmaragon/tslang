@@ -21,6 +21,7 @@
 #include <memory>
 #include <vector>
 #include <tsclex/token.hpp>
+#include "../../ast/expression/expression_node.hpp"
 #include "../../ast/parameter_node.hpp"
 #include "../../ast/qualified_name.hpp"
 #include "../../ast/type/accessor_signature_node.hpp"
@@ -150,20 +151,22 @@ private:
 };
 
 /**
- * \brief Disambiguates `[` members: index signature vs computed name
+ * \brief Disambiguates `[` members: index signature, mapped type, or
+ *        computed name
  *
  * Entered after the `[` has been consumed. `name :` is an index
- * signature; `name .`, `name ]`, or a literal is a computed property
- * name (`[Symbol.iterator](): T`, `["key"]: T`). Computed names are
- * limited to entity names and literals until the expression grammar
- * exists; the member tail (property vs method) is resolved by the
- * property chain as usual.
+ * signature and `name in` a mapped type member; anything else is a
+ * computed property name over an assignment expression
+ * (`[Symbol.iterator](): T`, `["key"]: T`, `[base + i]: T`). The
+ * member tail (property vs method) is resolved by the property chain
+ * as usual.
  */
 class member_computed_or_index_state : public parser_state {
 public:
 	member_computed_or_index_state(lex::token open_bracket,
 								   lex::token readonly_token,
-								   ast::type_context ctx);
+								   ast::type_context ctx,
+								   bool allow_mapped = true);
 
 	state_result process(parser& p, const lex::token& token) override;
 
@@ -173,10 +176,10 @@ private:
 	ast::type_context ctx_;
 	lex::token open_bracket_;
 	lex::token readonly_;
-	lex::token first_segment_;
-	lex::token literal_;
-	ast::qualified_name entity_;
-	bool expect_segment_ = false;
+	lex::token captured_;
+	std::unique_ptr<const ast::expression_node> expression_;
+	bool expression_pushed_ = false;
+	bool allow_mapped_;
 };
 
 /**

@@ -25,6 +25,7 @@
 namespace tscc::parse::state {
 class import_node_builder;
 class import_type_state;
+class class_member_state;
 class member_computed_or_index_state;
 class namespace_header_state;
 class type_paren_or_function_state;
@@ -42,6 +43,7 @@ namespace tscc::parse::ast {
  * Each segment is a normalized identifier token.
  */
 class qualified_name {
+	friend class state::class_member_state;
 	friend class state::import_node_builder;
 	friend class state::import_type_state;
 	friend class state::member_computed_or_index_state;

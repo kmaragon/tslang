@@ -22,21 +22,26 @@
 #include <tsclex/tokens/constant_value_token.hpp>
 #include <tsclex/tokens/dot_token.hpp>
 #include <tsclex/tokens/identifier_token.hpp>
+#include <tsclex/tokens/in_token.hpp>
 #include <tsclex/tokens/less_token.hpp>
 #include <tsclex/tokens/newline_token.hpp>
 #include <tsclex/tokens/open_paren_token.hpp>
+#include "../../ast/expression/identifier_expression_node.hpp"
 #include "../../ast/property_name.hpp"
+#include "../../error/computed_property_name_in_interface_must_be_literal.hpp"
 #include "../../error/expected_token.hpp"
 #include "../../error/get_accessor_cannot_have_parameters.hpp"
 #include "../../error/readonly_only_on_property_or_index.hpp"
 #include "../../error/set_accessor_cannot_have_return_type.hpp"
 #include "../../error/set_accessor_must_have_one_parameter.hpp"
+#include "../expression/assignment_expression_state.hpp"
 #include "../state_result.hpp"
 #include "../token_helpers.hpp"
 #include "parameter_list_state.hpp"
 #include "return_type_state.hpp"
 #include "type_expression_state.hpp"
 #include "type_index_signature_state.hpp"
+#include "type_mapped_state.hpp"
 #include "type_parameter_list_state.hpp"
 #include "type_property_signature_state.hpp"
 
@@ -220,84 +225,71 @@ accept_result type_method_signature_state::accept_child(
 }
 
 member_computed_or_index_state::member_computed_or_index_state(
-	lex::token open_bracket, lex::token readonly_token, ast::type_context ctx)
+	lex::token open_bracket, lex::token readonly_token, ast::type_context ctx,
+	bool allow_mapped)
 	: ctx_(ctx),
 	  open_bracket_(std::move(open_bracket)),
-	  readonly_(std::move(readonly_token)) {}
+	  readonly_(std::move(readonly_token)),
+	  allow_mapped_(allow_mapped) {}
 
 state_result member_computed_or_index_state::process(parser& /*p*/,
 													 const lex::token& token) {
 	if (token.is<lex::tokens::newline_token>()) return state_result::stay();
 
-	if (expect_segment_) {
-		if (!detail::can_be_identifier(token)) {
-			throw expected_token(token.location(), "identifier",
-								 token->to_string());
+	if (expression_) {
+		if (token.is<lex::tokens::close_bracket_token>()) {
+			expression_pushed_ = false;
+			return state_result::push<type_property_signature_state>(
+				ast::computed_property_name{std::move(open_bracket_),
+											std::move(expression_), token},
+				std::move(readonly_), ctx_);
 		}
-		lex::token normalized = token;
-		detail::normalize_identifier(normalized);
-		entity_.segments_.emplace_back(std::move(normalized));
-		expect_segment_ = false;
-		return state_result::stay();
+		throw expected_token(token.location(), "']'", token->to_string());
 	}
 
-	if (!first_segment_ && !literal_ && entity_.empty()) {
-		if (token.is<lex::tokens::constant_value_token>()) {
-			// `["key"]` / `[0]` — computed literal name.
-			literal_ = token;
-			return state_result::stay();
-		}
-		if (detail::can_be_identifier(token)) {
-			lex::token normalized = token;
-			detail::normalize_identifier(normalized);
-			first_segment_ = std::move(normalized);
-			return state_result::stay();
-		}
-		// TODO: general computed property names (`[expr]`) need the
-		// expression grammar; only entity names and literals parse today.
-		throw expected_token(token.location(), "property name",
-							 token->to_string());
-	}
-
-	if (first_segment_) {
+	if (captured_) {
 		if (token.is<lex::tokens::colon_token>()) {
 			// `[name :` — an index signature after all.
 			return state_result::push<type_index_signature_state>(
 					   std::move(readonly_), std::move(open_bracket_),
-					   std::move(first_segment_), ctx_)
+					   std::move(captured_), ctx_)
 				.reprocess();
 		}
-		if (token.is<lex::tokens::dot_token>()) {
-			entity_.segments_.emplace_back(std::move(first_segment_));
-			first_segment_ = lex::token{};
-			expect_segment_ = true;
+		if (token.is<lex::tokens::in_token>()) {
+			if (!allow_mapped_) {
+				// Interfaces never take the mapped path; Microsoft reads
+				// the name as an `in`-expression, which can never have a
+				// literal type — TS1169, deterministically.
+				throw computed_property_name_in_interface_must_be_literal(
+					open_bracket_.location());
+			}
+			// `[name in` — the whole braced construct is a mapped type;
+			// the enclosing object state enforces member exclusivity.
+			return state_result::push<type_mapped_state>(
+				std::move(readonly_), std::move(open_bracket_),
+				std::move(captured_), token, ctx_);
+		}
+		// Neither an index signature nor a mapped member: the captured
+		// identifier begins the computed-name expression.
+		expression_pushed_ = true;
+		auto seed = std::make_unique<ast::identifier_expression_node>(
+			std::move(captured_));
+		captured_ = lex::token{};
+		return state_result::push<assignment_expression_state>(
+				   std::move(seed), ast::expression_context{})
+			.reprocess();
+	}
+
+	if (!expression_pushed_) {
+		if (detail::can_be_identifier(token)) {
+			// Captured for the `name :` / `name in` lookahead.
+			lex::token normalized = token;
+			detail::normalize_identifier(normalized);
+			captured_ = std::move(normalized);
 			return state_result::stay();
 		}
-		if (token.is<lex::tokens::close_bracket_token>()) {
-			entity_.segments_.emplace_back(std::move(first_segment_));
-			first_segment_ = lex::token{};
-			return state_result::push<type_property_signature_state>(
-				ast::computed_property_name{std::move(open_bracket_),
-											std::move(entity_), token},
-				std::move(readonly_), ctx_);
-		}
-		throw expected_token(token.location(), "':', '.' or ']'",
-							 token->to_string());
-	}
-
-	if (token.is<lex::tokens::dot_token>() && !literal_) {
-		expect_segment_ = true;
-		return state_result::stay();
-	}
-
-	if (token.is<lex::tokens::close_bracket_token>()) {
-		auto computed =
-			literal_ ? ast::computed_property_name{std::move(open_bracket_),
-												   std::move(literal_), token}
-					 : ast::computed_property_name{std::move(open_bracket_),
-												   std::move(entity_), token};
-		return state_result::push<type_property_signature_state>(
-			std::move(computed), std::move(readonly_), ctx_);
+		expression_pushed_ = true;
+		return state_result::push<assignment_expression_state>().reprocess();
 	}
 
 	throw expected_token(token.location(), "']'", token->to_string());
@@ -305,6 +297,11 @@ state_result member_computed_or_index_state::process(parser& /*p*/,
 
 accept_result member_computed_or_index_state::accept_child(
 	std::unique_ptr<ast::ast_node> child) {
+	if (expression_pushed_ && !expression_) {
+		expression_ = std::unique_ptr<const ast::expression_node>(
+			static_cast<const ast::expression_node*>(child.release()));
+		return accept_result::stay();
+	}
 	return accept_result::complete(std::move(child));
 }
 

@@ -1490,6 +1490,11 @@ bool lexer::scan_jsx_token(token& into) {
 	if (source_->language_variant() == ts_language_variant::ts) {
 		return false;
 	}
+	if (prev_ends_expression_) {
+		// `useState<string>(x)` — after an expression the `<` is the
+		// less-than / type-argument operator, never a JSX opener.
+		return false;
+	}
 
 	char32_t angle;
 	auto nc = next_code_point(angle);
@@ -1499,6 +1504,7 @@ bool lexer::scan_jsx_token(token& into) {
 	assert(nc && angle == U'<');
 
 	auto at = nc;
+	auto tag_start = location();
 	auto start = location() + nc;
 
 	// scan the the jsx identifier
@@ -1518,7 +1524,7 @@ bool lexer::scan_jsx_token(token& into) {
 		if (next == U'>') {
 			// we got a close tag. This is an identifier
 			advance(at);
-			into.emplace_token<tokens::jsx_element_start_token>(location(),
+			into.emplace_token<tokens::jsx_element_start_token>(tag_start,
 																wbuffer_);
 
 			context_stack_.emplace_back(std::make_pair(
@@ -1549,7 +1555,7 @@ bool lexer::scan_jsx_token(token& into) {
 			continue;
 		}
 
-		if (is_identifier_start(next) || next == U'>') {
+		if (is_identifier_start(next) || next == U'>' || next == U'{') {
 			break;
 		}
 
@@ -1564,10 +1570,13 @@ bool lexer::scan_jsx_token(token& into) {
 				break;
 			}
 		}
+
+		// Anything else (`|`, `,`, `(`, ...) is not an element start.
+		return false;
 	}
 
 	// this is a jsx element
-	into.emplace_token<tokens::jsx_element_start_token>(location(), wbuffer_);
+	into.emplace_token<tokens::jsx_element_start_token>(tag_start, wbuffer_);
 
 	// add case insensitive buffer to the context
 	context_stack_.emplace_back(std::make_pair(
@@ -1620,6 +1629,17 @@ void lexer::scan_jsx_element_part(token& into) {
 			into.emplace_token<tokens::jsx_element_end_token>(location());
 			advance(nc);
 			context_stack_.emplace_back(std::make_pair(in_jsx_text, location()));
+			return;
+		}
+
+		if (next == U'{') {
+			// A spread attribute (`<div {...props}>`): the expression
+			// lexes like a JSX child expression container.
+			into.emplace_token<tokens::template_start_token>(location(),
+															 true);
+			context_stack_.emplace_back(
+				std::make_pair(in_jsx_expression, location()));
+			advance(nc);
 			return;
 		}
 
@@ -1705,7 +1725,7 @@ void lexer::scan_jsx_attribute_part(token& into) {
 			if (next == quote_char) {
 				try {
 					into.emplace_token<tokens::jsx_attribute_value_token>(
-						location(), wbuffer_, (char)quote_char);
+						attribute_start, wbuffer_, (char)quote_char);
 				} catch (const invalid_xml_character& e) {
 					throw invalid_character(attribute_start + 1 + e.position());
 				}
@@ -1724,9 +1744,9 @@ void lexer::scan_jsx_attribute_part(token& into) {
 		return;
 	}
 
+	into.emplace_token<tokens::jsx_attribute_value_start_token>(location());
 	advance(nc);
 	context_stack_.emplace_back(std::make_pair(in_jsx_expression, location()));
-	into.emplace_token<tokens::jsx_attribute_value_start_token>(location());
 }
 
 void lexer::scan_jsx_text_part(token& into) {
@@ -1749,6 +1769,7 @@ auto nc = next_code_point(next);
 			// we got a closing tag
 			auto start = location();
 			advance(gc + nc);
+			auto close_name_start = location();
 
 			// read the identifier
 			wbuffer_.clear();
@@ -1777,12 +1798,39 @@ auto nc = next_code_point(next);
 			assert(context_stack_.back().first == in_jsx_element);
 
 			// then we can get the tag name
-			into.emplace_token<tokens::jsx_element_close_token>(location(),
+			into.emplace_token<tokens::jsx_element_close_token>(start,
 																wbuffer_);
 
 			if (wbuffer_ != context_stack_.back().second.text) {
-				throw no_jsx_closing_tag(
-					location(), utf8_encode(context_stack_.back().second.text));
+				// Mismatch triage, matching Microsoft's recovery order:
+				// a named close on a fragment is TS17015; `</>` on a
+				// named element wants a tag name (TS1003 at the `>`);
+				// a close naming the PARENT element means the current
+				// one was never closed (TS17008 at its opening name);
+				// anything else is TS17002 at the closing name.
+				const auto& entry = context_stack_.back().second;
+				if (entry.text.empty()) {
+					throw no_jsx_fragment_closing_tag(close_name_start);
+				}
+				if (wbuffer_.empty()) {
+					throw invalid_identifier(location());
+				}
+				const stack_entry* parent = nullptr;
+				for (auto it = context_stack_.rbegin() + 1;
+					 it != context_stack_.rend(); ++it) {
+					if (it->first == in_jsx_element) {
+						parent = &it->second;
+						break;
+					}
+				}
+				if (parent && parent->text == wbuffer_) {
+					// The entry location is the opening tag's name; the
+					// diagnostic points there, per Microsoft.
+					throw no_jsx_closing_tag(entry.location,
+											 utf8_encode(entry.text));
+				}
+				throw expected_jsx_closing_tag(close_name_start,
+											   utf8_encode(entry.text));
 			}
 
 			context_stack_.pop_back();
@@ -1818,7 +1866,7 @@ auto nc = next_code_point(next);
 			}
 		} else if (next == '{') {
 			try {
-				into.emplace_token<tokens::jsx_text_token>(location(),
+				into.emplace_token<tokens::jsx_text_token>(text_start,
 														   std::move(wbuffer_));
 			} catch (const invalid_xml_character& e) {
 				throw invalid_character(text_start + e.position());
@@ -1826,7 +1874,7 @@ auto nc = next_code_point(next);
 			return;
 		} else if (next == '<') {
 			try {
-				into.emplace_token<tokens::jsx_text_token>(location(),
+				into.emplace_token<tokens::jsx_text_token>(text_start,
 														   std::move(wbuffer_));
 			} catch (const invalid_xml_character& e) {
 				throw invalid_character(text_start + e.position());
@@ -2416,6 +2464,102 @@ void lexer::scan_line_into_wbuffer(bool trim) {
 }
 
 bool lexer::scan(token& into) {
+	if (!scan_impl(into)) {
+		return false;
+	}
+	update_expression_position(into);
+	return true;
+}
+
+void lexer::update_expression_position(const token& into) {
+	struct classifier {
+		// Trivia is transparent — the previous significant token still
+		// governs the position.
+		std::optional<bool> operator()(const tokens::newline_token&) const {
+			return std::nullopt;
+		}
+		std::optional<bool> operator()(const tokens::comment_token&) const {
+			return std::nullopt;
+		}
+		std::optional<bool> operator()(
+			const tokens::multiline_comment_token&) const {
+			return std::nullopt;
+		}
+		std::optional<bool> operator()(const tokens::jsdoc_token&) const {
+			return std::nullopt;
+		}
+
+		// Tokens that can end an expression: a following `<` is the
+		// less-than / type-argument operator, never JSX.
+		std::optional<bool> operator()(const tokens::identifier_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(
+			const tokens::constant_value_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(const tokens::regex_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(const tokens::true_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(const tokens::false_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(const tokens::null_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(const tokens::undefined_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(const tokens::this_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(const tokens::super_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(
+			const tokens::close_paren_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(
+			const tokens::close_bracket_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(
+			const tokens::interpolated_string_end_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(
+			const tokens::double_plus_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(
+			const tokens::double_minus_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(
+			const tokens::jsx_element_close_token&) const {
+			return true;
+		}
+		std::optional<bool> operator()(
+			const tokens::jsx_self_closing_token&) const {
+			return true;
+		}
+
+		// Everything else (operators, keywords, openers, ...) demands
+		// an expression next, where `<` may begin JSX.
+		std::optional<bool> operator()(const tokens::basic_token&) const {
+			return false;
+		}
+	};
+	if (auto ends = into.visit(classifier{})) {
+		prev_ends_expression_ = *ends;
+	}
+}
+
+bool lexer::scan_impl(token& into) {
 	// automatically reset one iteration flags after call
 	struct reset_one_iteration_values {
 		lexer* lexer_;
@@ -3016,9 +3160,10 @@ bool lexer::scan(token& into) {
 					char32_t qnext{};
 					auto ggs = next_code_point(qnext, pos + gs);
 
-					if (next == U'.' &&
-						(ggs == 0 || (is_identifier_start(qnext) &&
-									  !is_decimal_digit(qnext)))) {
+					// OptionalChainingPunctuator: `?.` not followed by a
+					// decimal digit (`a?.b`, `a?.[i]`, `a?.(x)`; but
+					// `c?.5:d` is a conditional around the literal .5).
+					if (next == U'.' && (ggs == 0 || !is_decimal_digit(qnext))) {
 						advance(pos + gs);
 						into.emplace_token<tokens::question_dot_token>(loc);
 						return true;

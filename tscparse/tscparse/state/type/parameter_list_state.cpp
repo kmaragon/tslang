@@ -28,8 +28,11 @@ using namespace tscc::parse::state;
 
 parameter_list_state::parameter_list_state(
 	std::vector<std::unique_ptr<const ast::parameter_node>>* parameters,
-	lex::token* close_paren, ast::type_context ctx)
-	: parameters_(parameters), close_paren_(close_paren), ctx_(ctx) {}
+	lex::token* close_paren, ast::type_context ctx, bool allow_initializers)
+	: parameters_(parameters),
+	  close_paren_(close_paren),
+	  ctx_(ctx),
+	  allow_initializers_(allow_initializers) {}
 
 parameter_list_state::parameter_list_state(
 	std::vector<std::unique_ptr<const ast::parameter_node>>* parameters,
@@ -52,10 +55,12 @@ state_result parameter_list_state::process(parser& /*p*/,
 		init_done_ = true;
 		if (first_name_) {
 			return state_result::push<parameter_state>(std::move(first_name_),
-													   ctx_)
+													   ctx_,
+													   allow_initializers_)
 				.reprocess();
 		}
-		return state_result::push<parameter_state>(ctx_).reprocess();
+		return state_result::push<parameter_state>(ctx_, allow_initializers_)
+			.reprocess();
 	}
 
 	if (token.is<lex::tokens::comma_token>()) {
@@ -72,7 +77,8 @@ state_result parameter_list_state::process(parser& /*p*/,
 							 token->to_string());
 	}
 
-	return state_result::push<parameter_state>(ctx_).reprocess();
+	return state_result::push<parameter_state>(ctx_, allow_initializers_)
+		.reprocess();
 }
 
 accept_result parameter_list_state::accept_child(

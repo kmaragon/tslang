@@ -32,6 +32,9 @@ source_location::source_location(std::shared_ptr<source> source,
 source_location source_location::operator+(std::size_t offset) const noexcept {
 	auto result = *this;
 	result.offset_ += offset;
+	// A same-line offset moves the column with it; leaving column_
+	// behind silently mislocated every diagnostic built with `loc + n`.
+	result.column_ += offset;
 	return result;
 }
 

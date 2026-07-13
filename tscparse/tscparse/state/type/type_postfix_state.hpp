@@ -67,6 +67,7 @@ private:
 	lex::token seed_;
 	bool init_done_ = false;
 	std::unique_ptr<const ast::type_definition> base_;
+	std::unique_ptr<const ast::type_definition> index_;
 	lex::token open_bracket_;
 };
 

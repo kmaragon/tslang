@@ -21,6 +21,9 @@
 #include <tsclex/tokens/newline_token.hpp>
 #include <tsclex/tokens/greater_token.hpp>
 #include "../../error/expected_token.hpp"
+#include "../../parser.hpp"
+#include "../../error/trailing_comma_not_allowed.hpp"
+#include "../token_helpers.hpp"
 #include "../state_result.hpp"
 #include "type_expression_state.hpp"
 
@@ -30,9 +33,9 @@ using namespace tscc::parse::state;
 type_argument_list_state::type_argument_list_state(
 	std::vector<std::unique_ptr<const ast::type_definition>>* arguments,
 	lex::token* greater_than, ast::type_context ctx)
-	: arguments_(arguments), greater_than_(greater_than), ctx_(ctx) {}
+	: arguments_(arguments), greater_than_(greater_than), ctx_(ctx.nested()) {}
 
-state_result type_argument_list_state::process(parser& /*p*/,
+state_result type_argument_list_state::process(parser& p,
 											   const lex::token& token) {
 	if (token.is<lex::tokens::newline_token>()) return state_result::stay();
 
@@ -41,16 +44,37 @@ state_result type_argument_list_state::process(parser& /*p*/,
 		return state_result::push<type_expression_state>(ctx_).reprocess();
 	}
 
-	if (token.is<lex::tokens::comma_token>()) {
-		return state_result::push<type_expression_state>(ctx_);
+	if (token.is<lex::tokens::comma_token>() && !separator_pending_) {
+		// Unlike parameter lists, a trailing comma here is TS1009 —
+		// reported at the comma if `>` follows.
+		separator_pending_ = true;
+		comma_location_ = token.location();
+		return state_result::stay();
 	}
 
 	if (token.is<lex::tokens::greater_token>()) {
+		if (separator_pending_) {
+			// Grammar error; the list still closes (Microsoft keeps
+			// the call reading of `f<T,>(x)` and reports TS1009).
+			p.report_grammar_error(std::make_exception_ptr(
+				trailing_comma_not_allowed(comma_location_)));
+		}
 		*greater_than_ = token;
 		return state_result::complete(nullptr);
 	}
 
-	// Phase 2: handle double_greater_token (>>) for nested generics.
+	if (separator_pending_) {
+		separator_pending_ = false;
+		return state_result::push<type_expression_state>(ctx_).reprocess();
+	}
+
+	if (auto split = detail::split_first_greater(p, token)) {
+		// `>>` closing nested generics (or `>=`-family before `=`);
+		// consume this list's `>` and reprocess the remainder.
+		*greater_than_ = std::move(split);
+		return state_result::complete(nullptr).reprocess();
+	}
+
 	throw expected_token(token.location(), "',' or '>'", token->to_string());
 }
 

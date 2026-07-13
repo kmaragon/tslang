@@ -18,35 +18,26 @@
 
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <tsclex/token.hpp>
-#include "qualified_name.hpp"
+#include "expression/expression_node.hpp"
 
 namespace tscc::parse::ast {
 
 /**
  * \brief The bracketed portion of a computed member name (`[ ... ]`)
  *
- * TypeScript admits any expression between the brackets. Until the
- * expression grammar exists, TSCC parses only the two forms that resolve
- * to a literal type: a dotted entity name (`[Symbol.iterator]`) and a
- * string/numeric literal (`["key"]`, `[0]`). The entity/literal split is
- * therefore provisional — once expressions land, is_entity_name(),
- * entity_name(), and literal() collapse into a single expression()
- * accessor over the inner subtree.
+ * The inner content is an assignment expression, per TypeScript's
+ * ComputedPropertyName production: `[Symbol.iterator]` is a member
+ * access, `["key"]` a literal, `[prefix + name]` a binary expression.
+ * Whether the expression resolves to a legal member key is a later
+ * pass's concern.
  */
 class computed_property_name {
 public:
-	/**
-	 * \brief Construct an entity-name form: `[A.B.C]`
-	 */
-	computed_property_name(lex::token open_bracket, qualified_name entity,
-						   lex::token close_bracket);
-
-	/**
-	 * \brief Construct a literal form: `["key"]`, `[0]`
-	 */
-	computed_property_name(lex::token open_bracket, lex::token literal,
+	computed_property_name(lex::token open_bracket,
+						   std::unique_ptr<const expression_node> expression,
 						   lex::token close_bracket);
 
 	/**
@@ -60,39 +51,24 @@ public:
 	[[nodiscard]] const lex::token& close_bracket() const noexcept;
 
 	/**
-	 * \brief Whether the bracketed content is a dotted entity name
-	 *        rather than a literal
+	 * \brief Get the bracketed expression
 	 */
-	[[nodiscard]] bool is_entity_name() const noexcept;
-
-	/**
-	 * \brief Get the dotted entity name (valid only when is_entity_name();
-	 *        empty otherwise)
-	 */
-	[[nodiscard]] const qualified_name& entity_name() const noexcept;
-
-	/**
-	 * \brief Get the literal token (valid only when !is_entity_name();
-	 *        a falsy token otherwise)
-	 */
-	[[nodiscard]] const lex::token& literal() const noexcept;
+	[[nodiscard]] const expression_node& expression() const noexcept;
 
 private:
 	lex::token open_bracket_;
+	std::unique_ptr<const expression_node> expression_;
 	lex::token close_bracket_;
-	qualified_name entity_name_;
-	lex::token literal_;
-	bool is_entity_;
 };
 
 /**
- * \brief A type member's name: a plain property name or a computed one
+ * \brief A member's name: a plain property name or a computed one
  *
  * Mirrors TypeScript's PropertyName. A non-computed name is a single
  * token whose own type distinguishes the identifier form (`foo`, plus
  * keyword names like `type`), the string-literal form (`"foo"`), and the
  * numeric-literal form (`0`) — inspect token() rather than a redundant
- * enum. A computed name carries the brackets and their inner content
+ * enum. A computed name carries the brackets and the inner expression
  * (see computed_property_name).
  *
  * Check is_computed() (or the nullable computed()) first; token() is

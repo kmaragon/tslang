@@ -49,6 +49,8 @@ public:
 private:
 	std::vector<std::unique_ptr<const ast::type_definition>>* arguments_;
 	lex::token* greater_than_;
+	lex::source_location comma_location_;
+	bool separator_pending_ = false;
 	ast::type_context ctx_;
 	bool init_done_ = false;
 };

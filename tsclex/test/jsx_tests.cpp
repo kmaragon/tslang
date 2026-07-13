@@ -423,3 +423,58 @@ TEST_CASE("JSX Tokens", "[lexer]") {
 		}
 	}
 }
+TEST_CASE("JSX spread attributes and member names", "[lexer]") {
+	auto [file, source, create_lexer, tokenize] = test_utils::create_test_setup();
+	source->language_variant(tscc::lex::ts_language_variant::jsx);
+
+	SECTION("spread attribute") {
+		auto tokens = tokenize("<div {...props} />");
+		REQUIRE(tokens.size() == 6);
+		CHECK(tokens[0].is<tscc::lex::tokens::jsx_element_start_token>());
+		CHECK(tokens[1].is<tscc::lex::tokens::template_start_token>());
+		CHECK(tokens[2].is<tscc::lex::tokens::triple_dot_token>());
+		CHECK(tokens[3].is<tscc::lex::tokens::identifier_token>());
+		CHECK(tokens[3]->to_string() == "props");
+		CHECK(tokens[4].is<tscc::lex::tokens::template_end_token>());
+		CHECK(tokens[5].is<tscc::lex::tokens::jsx_self_closing_token>());
+	}
+
+	SECTION("token locations are the token starts") {
+		// const a = <div><span>hi</span></div>;
+		//           ^10  ^15  ^21^23    ^30
+		auto tokens = tokenize("const a = <div><span>hi</span></div>;");
+		REQUIRE(tokens.size() == 11);
+		CHECK(tokens[3]->to_string() == "<div");
+		CHECK(tokens[3].location().column() == 10);
+		CHECK(tokens[4].location().column() == 14);   // >
+		CHECK(tokens[5]->to_string() == "<span");
+		CHECK(tokens[5].location().column() == 15);
+		CHECK(tokens[6].location().column() == 20);   // >
+		CHECK(tokens[7]->to_string() == "hi");
+		CHECK(tokens[7].location().column() == 21);
+		CHECK(tokens[8]->to_string() == "</span>");
+		CHECK(tokens[8].location().column() == 23);
+		CHECK(tokens[9]->to_string() == "</div>");
+		CHECK(tokens[9].location().column() == 30);
+	}
+
+	SECTION("attribute value locations are the value starts") {
+		auto tokens = tokenize(R"(<input type="text" on={go} />)");
+		REQUIRE(tokens[2].is<tscc::lex::tokens::jsx_attribute_value_token>());
+		CHECK(tokens[2].location().column() == 12);   // opening quote
+		REQUIRE(tokens[4]
+					.is<tscc::lex::tokens::jsx_attribute_value_start_token>());
+		CHECK(tokens[4].location().column() == 22);   // the {
+	}
+
+	SECTION("member expression element name") {
+		auto tokens = tokenize("<Foo.Bar attr=\"1\"></Foo.Bar>");
+		REQUIRE(tokens.size() == 5);
+		CHECK(tokens[0].is<tscc::lex::tokens::jsx_element_start_token>());
+		CHECK(tokens[0]->to_string() == "<Foo.Bar");
+		CHECK(tokens[1].is<tscc::lex::tokens::jsx_attribute_name_token>());
+		CHECK(tokens[2].is<tscc::lex::tokens::jsx_attribute_value_token>());
+		CHECK(tokens[3].is<tscc::lex::tokens::jsx_element_end_token>());
+		CHECK(tokens[4].is<tscc::lex::tokens::jsx_element_close_token>());
+	}
+}

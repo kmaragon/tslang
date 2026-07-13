@@ -57,10 +57,44 @@ std::unique_ptr<ast::source_file_node> parser::parse() {
 
 	collect_trivia();
 
-	while (!at_token_end()) {
+	bool parsing = true;
+	while (parsing) {
+	while (!at_token_end() || speculation_abort_requested_) {
+		if (speculation_abort_requested_) {
+			// A state rejected its speculative reading; unwinding here
+			// (not inside its own process call) keeps the state alive
+			// until it has returned.
+			speculation_abort_requested_ = false;
+			unwind_speculation();
+			continue;
+		}
 		const auto& token = current_token();
-		auto result = state_stack_.back()->process(*this, token);
+		state::state_result result = [&] {
+			if (speculation_frames_.empty()) {
+				return state_stack_.back()->process(*this, token);
+			}
+			// A parse error while speculating rejects the innermost
+			// speculative reading instead of the whole parse.
+			try {
+				return state_stack_.back()->process(*this, token);
+			} catch (const parse_error&) {
+				if (speculation_frames_.empty()) {
+					// A deferred grammar error thrown by the final
+					// commit — the reading was accepted; the error is
+					// real.
+					throw;
+				}
+				unwind_speculation();
+				return state::state_result::stay().reprocess();
+			}
+		}();
 		const bool should_advance = !result.should_reprocess();
+
+		if (should_advance) {
+			for (auto& frame : speculation_frames_) {
+				frame.consumed.emplace_back(token);
+			}
+		}
 
 		if (result.is_stay()) {
 			if (should_advance) {
@@ -84,7 +118,19 @@ std::unique_ptr<ast::source_file_node> parser::parse() {
 		}
 
 		if (result.is_complete()) {
-			handle_complete(std::move(result), &token);
+			if (!speculation_frames_.empty()) {
+				try {
+					handle_complete(std::move(result), &token);
+				} catch (const parse_error&) {
+					if (speculation_frames_.empty()) {
+						throw;
+					}
+					unwind_speculation();
+					continue;
+				}
+			} else {
+				handle_complete(std::move(result), &token);
+			}
 			if (should_advance) {
 				advance_token();
 				collect_trivia();
@@ -97,13 +143,20 @@ std::unique_ptr<ast::source_file_node> parser::parse() {
 		}
 	}
 
-	// Handle EOF: unwind any states that can complete at EOF
+	// Handle EOF: unwind any states that can complete at EOF. A failed
+	// speculation replays its tokens, so the outer loop resumes.
+	parsing = false;
 	while (state_stack_.size() > 1) {
 		if (auto eof_result = state_stack_.back()->on_eof()) {
 			handle_complete(std::move(*eof_result), nullptr);
+		} else if (!speculation_frames_.empty()) {
+			unwind_speculation();
+			parsing = true;
+			break;
 		} else {
 			throw unexpected_end_of_text(last_location_);
 		}
+	}
 	}
 
 	// Flush any remaining trivia as orphaned
@@ -119,6 +172,24 @@ std::unique_ptr<ast::source_file_node> parser::parse() {
 }
 
 void parser::advance_token() {
+	if (!injected_tokens_.empty()) {
+		// Replayed newline tokens must keep their ASI significance.
+		newline_pending_ =
+			injected_tokens_.back().is<lex::tokens::newline_token>();
+		injected_tokens_.pop_back();
+		return;
+	}
+	if (substituted_token_) {
+		// Consuming the remainder of a split token also consumes the
+		// original compound token beneath it.
+		substituted_token_.reset();
+		if (token_iter_ != token_end_) {
+			newline_pending_ = false;
+			last_location_ = token_iter_->location();
+			++token_iter_;
+		}
+		return;
+	}
 	if (synthetic_newline_) {
 		newline_pending_ = true;
 		synthetic_newline_.reset();
@@ -144,14 +215,96 @@ parser::take_rebound_extends_clause() noexcept {
 	return std::exchange(rebound_extends_clause_, std::nullopt);
 }
 
+void parser::substitute_current(lex::token replacement) noexcept {
+	substituted_token_ = std::move(replacement);
+}
+
+void parser::inject_token(lex::token token) {
+	injected_tokens_.emplace_back(std::move(token));
+}
+
+void parser::begin_speculation() {
+	auto& frame = speculation_frames_.emplace_back();
+	frame.stack_depth = state_stack_.size();
+}
+
+void parser::commit_speculation() {
+	// The committed tokens stay recorded in any enclosing frames —
+	// they are part of those frames' potential replays.
+	std::exception_ptr deferred =
+		std::move(speculation_frames_.back().deferred_error);
+	speculation_frames_.pop_back();
+	if (!deferred) return;
+	if (speculation_frames_.empty()) {
+		// The reading is now definitive; its grammar error is real.
+		std::rethrow_exception(deferred);
+	}
+	if (!speculation_frames_.back().deferred_error) {
+		speculation_frames_.back().deferred_error = std::move(deferred);
+	}
+}
+
+void parser::report_grammar_error(std::exception_ptr error) {
+	if (speculation_frames_.empty()) {
+		std::rethrow_exception(error);
+	}
+	if (!speculation_frames_.back().deferred_error) {
+		speculation_frames_.back().deferred_error = std::move(error);
+	}
+}
+
+void parser::abort_speculation() {
+	assert(!speculation_frames_.empty() && "no speculation to abort");
+	// Deferred: unwinding pops states above the speculation point, and
+	// the calling state may be one of them — it must return first.
+	speculation_abort_requested_ = true;
+}
+
+bool parser::speculating() const noexcept {
+	return !speculation_frames_.empty();
+}
+
+bool parser::speculation_failed() const noexcept {
+	return speculation_failed_;
+}
+
+void parser::clear_speculation_failure() noexcept {
+	speculation_failed_ = false;
+}
+
+void parser::unwind_speculation() {
+	speculation frame = std::move(speculation_frames_.back());
+	speculation_frames_.pop_back();
+	while (state_stack_.size() > frame.stack_depth) {
+		state_stack_.pop_back();
+	}
+	// The replayed tokens will be re-consumed and re-recorded, so the
+	// enclosing frames drop them first to avoid double records.
+	for (auto& outer : speculation_frames_) {
+		outer.consumed.resize(outer.consumed.size() - frame.consumed.size());
+	}
+	// Replay in consumption order: the earliest consumed token must be
+	// the next one seen, so it goes to the back of the injected stack.
+	for (auto it = frame.consumed.rbegin(); it != frame.consumed.rend();
+		 ++it) {
+		injected_tokens_.emplace_back(std::move(*it));
+	}
+	speculation_failed_ = true;
+}
+
 const lex::token& parser::current_token() const {
+	if (!injected_tokens_.empty())
+		return injected_tokens_.back();
+	if (substituted_token_)
+		return *substituted_token_;
 	if (synthetic_newline_)
 		return *synthetic_newline_;
 	return *token_iter_;
 }
 
 bool parser::at_token_end() const {
-	if (synthetic_newline_)
+	if (!injected_tokens_.empty() || substituted_token_ ||
+		synthetic_newline_)
 		return false;
 	return token_iter_ == token_end_;
 }

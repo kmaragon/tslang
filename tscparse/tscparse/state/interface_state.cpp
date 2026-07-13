@@ -89,8 +89,9 @@ state_result interface_state::process(parser& /*p*/, const lex::token& token) {
 
 	if (token.is<lex::tokens::open_brace_token>()) {
 		body_pushed_ = true;
-		return state_result::push<type_object_state>(token,
-													 ast::type_context{});
+		// Interface bodies never take the mapped type path (TS1169).
+		return state_result::push<type_object_state>(
+			token, ast::type_context{}, /*allow_mapped=*/false);
 	}
 
 	throw expected_token(token.location(), "'{'", token->to_string());

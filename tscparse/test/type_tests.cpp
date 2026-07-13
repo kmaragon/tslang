@@ -47,6 +47,7 @@
 #include <tsclex/tokens/void_token.hpp>
 #include <tsclex/tokens/with_token.hpp>
 #include <tscparse/ast/type_node.hpp>
+#include <tscparse/ast/expression/member_access_expression_node.hpp>
 #include <tscparse/ast/type/keyword_type_node.hpp>
 #include <tscparse/ast/type/literal_type_node.hpp>
 #include <tscparse/ast/type/accessor_signature_node.hpp>
@@ -58,6 +59,9 @@
 #include <tscparse/ast/type/intersection_type_node.hpp>
 
 #include <tscparse/ast/type/import_type_node.hpp>
+#include <tscparse/ast/type/indexed_access_type_node.hpp>
+#include <tscparse/ast/type/mapped_type_node.hpp>
+#include <tscparse/ast/type/template_literal_type_node.hpp>
 #include <tscparse/ast/type/conditional_type_node.hpp>
 #include <tscparse/ast/type/constructor_type_node.hpp>
 #include <tscparse/ast/type/function_type_node.hpp>
@@ -80,9 +84,13 @@
 #include <tscparse/error/function_type_must_be_parenthesized_in_intersection.hpp>
 #include <tscparse/error/function_type_must_be_parenthesized_in_union.hpp>
 #include <tscparse/error/get_accessor_cannot_have_parameters.hpp>
+#include <tscparse/error/computed_property_name_in_interface_must_be_literal.hpp>
+#include <tscparse/error/identifier_expected.hpp>
 #include <tscparse/error/infer_only_in_conditional_extends.hpp>
 #include <tscparse/error/labeled_tuple_element_question_after_type.hpp>
+#include <tscparse/error/mapped_type_may_not_declare_properties.hpp>
 #include <tscparse/error/private_identifiers_cannot_be_used_as_parameters.hpp>
+#include <tscparse/error/property_or_signature_expected.hpp>
 #include <tscparse/error/private_identifiers_not_allowed_outside_class_bodies.hpp>
 #include <tscparse/error/readonly_only_on_array_and_tuple_types.hpp>
 #include <tscparse/error/readonly_only_on_property_or_index.hpp>
@@ -91,6 +99,7 @@
 #include <tscparse/error/set_accessor_must_have_one_parameter.hpp>
 #include <tscparse/error/tuple_member_cannot_be_optional_and_rest.hpp>
 #include <tscparse/error/unexpected_end_of_text.hpp>
+#include <tscparse/error/import_assertions_deprecated.hpp>
 #include "test_helpers.hpp"
 
 static const tscc::parse::ast::type_node& parse_type_alias(
@@ -685,19 +694,14 @@ TEST_CASE("type alias", "[parser][type]") {
 			REQUIRE(imp->qualifier()[0].value() == "X");
 		}
 
-		SECTION("import type with legacy assert attributes") {
-			auto* imp =
-				dynamic_cast<const tscc::parse::ast::import_type_node*>(
-					&parse_type_alias("type T = import(\"mod\", { assert: { "
-									  "\"resolution-mode\": \"require\" } });")
-						 .type());
-			REQUIRE(imp != nullptr);
-			REQUIRE(imp->attributes_keyword() != nullptr);
-			REQUIRE(imp->attributes_keyword()
-						->is<tscc::lex::tokens::assert_token>());
-			REQUIRE(imp->attributes().size() == 1);
-			REQUIRE(imp->attributes()[0].value().value() == "require");
+		SECTION("import type with legacy assert attributes is TS2880") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = import(\"mod\", { assert: { "
+					"\"resolution-mode\": \"require\" } });"),
+				tscc::parse::import_assertions_deprecated);
 		}
+
 
 		SECTION("import type attribute with identifier key") {
 			auto* imp =
@@ -3069,10 +3073,12 @@ TEST_CASE("object type literals", "[parser][type][object]") {
 			REQUIRE(prop.name().is_computed());
 			const auto* computed = prop.name().computed();
 			REQUIRE(computed != nullptr);
-			REQUIRE(computed->is_entity_name());
-			REQUIRE(computed->entity_name().size() == 2);
-			REQUIRE(computed->entity_name()[0].value() == "Symbol");
-			REQUIRE(computed->entity_name()[1].value() == "iterator");
+			REQUIRE(computed->expression().expression_kind() ==
+					tscc::parse::ast::expression_node::kind::member_access);
+			auto& access = static_cast<
+				const tscc::parse::ast::member_access_expression_node&>(
+				computed->expression());
+			REQUIRE(access.name()->to_string() == "iterator");
 		}
 
 		SECTION("computed method name") {
@@ -3086,8 +3092,8 @@ TEST_CASE("object type literals", "[parser][type][object]") {
 			REQUIRE(method->name().is_computed());
 			const auto* computed = method->name().computed();
 			REQUIRE(computed != nullptr);
-			REQUIRE(computed->is_entity_name());
-			REQUIRE(computed->entity_name().size() == 2);
+			REQUIRE(computed->expression().expression_kind() ==
+					tscc::parse::ast::expression_node::kind::member_access);
 		}
 
 		SECTION("computed literal property name") {
@@ -3100,17 +3106,15 @@ TEST_CASE("object type literals", "[parser][type][object]") {
 			REQUIRE(a.name().is_computed());
 			const auto* a_computed = a.name().computed();
 			REQUIRE(a_computed != nullptr);
-			REQUIRE(!a_computed->is_entity_name());
-			REQUIRE(a_computed->literal()
-						.is<tscc::lex::tokens::constant_value_token>());
+			REQUIRE(a_computed->expression().expression_kind() ==
+					tscc::parse::ast::expression_node::kind::literal);
 
 			auto& b = get_property(obj, 1);
 			REQUIRE(b.name().is_computed());
 			const auto* b_computed = b.name().computed();
 			REQUIRE(b_computed != nullptr);
-			REQUIRE(!b_computed->is_entity_name());
-			REQUIRE(b_computed->literal()
-						.is<tscc::lex::tokens::constant_value_token>());
+			REQUIRE(b_computed->expression().expression_kind() ==
+					tscc::parse::ast::expression_node::kind::literal);
 		}
 
 		SECTION("optional computed property") {
@@ -3496,5 +3500,624 @@ TEST_CASE("tuple types", "[parser][type][tuple]") {
 				test_utils::parse_source("type T = [string\n?];"),
 				tscc::parse::expected_token);
 		}
+	}
+}
+
+TEST_CASE("indexed access, mapped and template literal types",
+		  "[parser][type]") {
+	using tscc::parse::ast::type_definition;
+
+	SECTION("indexed access") {
+		SECTION("type T = Foo[\"bar\"];") {
+			auto& node = parse_type_alias("type T = Foo[\"bar\"];");
+
+			auto* idx = dynamic_cast<
+				const tscc::parse::ast::indexed_access_type_node*>(
+				&node.type());
+			REQUIRE(idx != nullptr);
+			REQUIRE(idx->type_kind() == type_definition::kind::indexed_access);
+
+			auto* obj =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&idx->object_type());
+			REQUIRE(obj != nullptr);
+			REQUIRE(obj->name()[0].value() == "Foo");
+
+			REQUIRE(idx->index_type().type_kind() ==
+					type_definition::kind::literal);
+		}
+
+		SECTION("type T = A[B][C]; (chained)") {
+			auto& node = parse_type_alias("type T = A[B][C];");
+
+			auto* outer = dynamic_cast<
+				const tscc::parse::ast::indexed_access_type_node*>(
+				&node.type());
+			REQUIRE(outer != nullptr);
+			REQUIRE(outer->object_type().type_kind() ==
+					type_definition::kind::indexed_access);
+
+			auto& inner = static_cast<
+				const tscc::parse::ast::indexed_access_type_node&>(
+				outer->object_type());
+			REQUIRE(inner.object_type().type_kind() ==
+					type_definition::kind::reference);
+			REQUIRE(inner.index_type().type_kind() ==
+					type_definition::kind::reference);
+		}
+
+		SECTION("type T = A[B][]; (array of indexed access)") {
+			auto& node = parse_type_alias("type T = A[B][];");
+
+			auto* arr = dynamic_cast<const tscc::parse::ast::array_type_node*>(
+				&node.type());
+			REQUIRE(arr != nullptr);
+			REQUIRE(arr->element_type().type_kind() ==
+					type_definition::kind::indexed_access);
+		}
+
+		SECTION("type T = A[keyof A];") {
+			auto& node = parse_type_alias("type T = A[keyof A];");
+
+			auto* idx = dynamic_cast<
+				const tscc::parse::ast::indexed_access_type_node*>(
+				&node.type());
+			REQUIRE(idx != nullptr);
+			REQUIRE(idx->index_type().type_kind() ==
+					type_definition::kind::type_operator);
+		}
+
+		SECTION("type T = A[B | C];") {
+			auto& node = parse_type_alias("type T = A[B | C];");
+
+			auto* idx = dynamic_cast<
+				const tscc::parse::ast::indexed_access_type_node*>(
+				&node.type());
+			REQUIRE(idx != nullptr);
+			REQUIRE(idx->index_type().type_kind() ==
+					type_definition::kind::union_kind);
+		}
+
+		SECTION("unterminated index is an error") {
+			REQUIRE_THROWS_AS(test_utils::parse_source("type T = A[B;"),
+							  tscc::parse::expected_token);
+		}
+	}
+
+	SECTION("mapped types") {
+		SECTION("type T = { [K in Keys]: boolean };") {
+			auto& node =
+				parse_type_alias("type T = { [K in Keys]: boolean };");
+
+			auto* mapped =
+				dynamic_cast<const tscc::parse::ast::mapped_type_node*>(
+					&node.type());
+			REQUIRE(mapped != nullptr);
+			REQUIRE(mapped->type_kind() == type_definition::kind::mapped);
+			REQUIRE(!mapped->readonly_sign());
+			REQUIRE(!mapped->readonly_keyword());
+			REQUIRE(mapped->key_name()->to_string() == "K");
+			REQUIRE(mapped->constraint().type_kind() ==
+					type_definition::kind::reference);
+			REQUIRE(mapped->name_type() == nullptr);
+			REQUIRE(!mapped->question());
+			REQUIRE(mapped->value_type() != nullptr);
+			REQUIRE(mapped->value_type()->type_kind() ==
+					type_definition::kind::keyword);
+		}
+
+		SECTION("type T = { readonly [K in Keys]?: V };") {
+			auto& node =
+				parse_type_alias("type T = { readonly [K in Keys]?: V };");
+
+			auto* mapped =
+				dynamic_cast<const tscc::parse::ast::mapped_type_node*>(
+					&node.type());
+			REQUIRE(mapped != nullptr);
+			REQUIRE(!mapped->readonly_sign());
+			REQUIRE(mapped->readonly_keyword());
+			REQUIRE(mapped->question());
+			REQUIRE(!mapped->question_sign());
+			REQUIRE(mapped->value_type() != nullptr);
+		}
+
+		SECTION("type T = { +readonly [K in Keys]+?: V };") {
+			auto& node =
+				parse_type_alias("type T = { +readonly [K in Keys]+?: V };");
+
+			auto* mapped =
+				dynamic_cast<const tscc::parse::ast::mapped_type_node*>(
+					&node.type());
+			REQUIRE(mapped != nullptr);
+			REQUIRE(mapped->readonly_sign());
+			REQUIRE(mapped->readonly_keyword());
+			REQUIRE(mapped->question_sign());
+			REQUIRE(mapped->question());
+		}
+
+		SECTION("type T = { -readonly [K in Keys]-?: V };") {
+			auto& node =
+				parse_type_alias("type T = { -readonly [K in Keys]-?: V };");
+
+			auto* mapped =
+				dynamic_cast<const tscc::parse::ast::mapped_type_node*>(
+					&node.type());
+			REQUIRE(mapped != nullptr);
+			REQUIRE(mapped->readonly_sign());
+			REQUIRE(mapped->question_sign());
+		}
+
+		SECTION("type T = { [K in Keys as Other]: V };") {
+			auto& node =
+				parse_type_alias("type T = { [K in Keys as Other]: V };");
+
+			auto* mapped =
+				dynamic_cast<const tscc::parse::ast::mapped_type_node*>(
+					&node.type());
+			REQUIRE(mapped != nullptr);
+			REQUIRE(mapped->name_type() != nullptr);
+			REQUIRE(mapped->name_type()->type_kind() ==
+					type_definition::kind::reference);
+		}
+
+		SECTION("type T = { [K in Keys] }; (no value type)") {
+			auto& node = parse_type_alias("type T = { [K in Keys] };");
+
+			auto* mapped =
+				dynamic_cast<const tscc::parse::ast::mapped_type_node*>(
+					&node.type());
+			REQUIRE(mapped != nullptr);
+			REQUIRE(mapped->value_type() == nullptr);
+			REQUIRE(!mapped->question());
+		}
+
+		SECTION("trailing semicolon inside the braces") {
+			auto& node = parse_type_alias("type T = { [K in Keys]: V; };");
+
+			auto* mapped =
+				dynamic_cast<const tscc::parse::ast::mapped_type_node*>(
+					&node.type());
+			REQUIRE(mapped != nullptr);
+		}
+
+		SECTION("keyof constraint with indexed access value") {
+			auto& node =
+				parse_type_alias("type T = { [K in keyof O]: O[K] };");
+
+			auto* mapped =
+				dynamic_cast<const tscc::parse::ast::mapped_type_node*>(
+					&node.type());
+			REQUIRE(mapped != nullptr);
+			REQUIRE(mapped->constraint().type_kind() ==
+					type_definition::kind::type_operator);
+			REQUIRE(mapped->value_type()->type_kind() ==
+					type_definition::kind::indexed_access);
+		}
+
+		SECTION("member after mapped member is TS7061") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = { [K in Keys]: V; a: string };"),
+				tscc::parse::mapped_type_may_not_declare_properties);
+		}
+
+		SECTION("member before mapped member is TS7061") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = { a: string; [K in Keys]: V };"),
+				tscc::parse::mapped_type_may_not_declare_properties);
+		}
+
+		SECTION("same-line token after mapped member expects ';'") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = { [K in Keys]: V a };"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("comma after mapped member expects ';'") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = { [K in Keys]: V, a: string };"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("+readonly commits the mapped path: 'in' expected") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = { +readonly [K]: V };"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("+readonly commits the mapped path: '[' expected") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = { +readonly K };"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("sign without readonly is TS1131") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = { +static [K in string]: 1 };"),
+				tscc::parse::property_or_signature_expected);
+		}
+
+		SECTION("sign after readonly is TS1131") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = { readonly +readonly [K in string]: 1 };"),
+				tscc::parse::property_or_signature_expected);
+		}
+
+		SECTION("sign must be followed by '?' after the bracket") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source("type T = { [K in Keys]+: V };"),
+				tscc::parse::expected_token);
+		}
+
+		SECTION("non-identifier mapped key is TS1003") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"type T = { +readonly [1 in string]: 1 };"),
+				tscc::parse::identifier_expected);
+		}
+
+		SECTION("mapped member in an interface is TS1169") {
+			REQUIRE_THROWS_AS(
+				test_utils::parse_source(
+					"interface I { [K in \"a\" | \"b\"]: number }"),
+				tscc::parse::
+					computed_property_name_in_interface_must_be_literal);
+		}
+
+		SECTION("nested object type inside an interface may be mapped") {
+			auto r = test_utils::parse_source(
+				"interface I { a: { [K in Keys]: V } }");
+			REQUIRE(r.root != nullptr);
+		}
+	}
+
+	SECTION("template literal types") {
+		SECTION("type T = `hello`;") {
+			auto& node = parse_type_alias("type T = `hello`;");
+
+			auto* tmpl = dynamic_cast<
+				const tscc::parse::ast::template_literal_type_node*>(
+				&node.type());
+			REQUIRE(tmpl != nullptr);
+			REQUIRE(tmpl->type_kind() ==
+					type_definition::kind::template_literal);
+			REQUIRE(tmpl->start());
+			REQUIRE(tmpl->head());
+			REQUIRE(tmpl->spans().empty());
+			REQUIRE(tmpl->end());
+		}
+
+		SECTION("type T = ``; (empty)") {
+			auto& node = parse_type_alias("type T = ``;");
+
+			auto* tmpl = dynamic_cast<
+				const tscc::parse::ast::template_literal_type_node*>(
+				&node.type());
+			REQUIRE(tmpl != nullptr);
+			REQUIRE(!tmpl->head());
+			REQUIRE(tmpl->spans().empty());
+		}
+
+		SECTION("type T = `a${string}b`;") {
+			auto& node = parse_type_alias("type T = `a${string}b`;");
+
+			auto* tmpl = dynamic_cast<
+				const tscc::parse::ast::template_literal_type_node*>(
+				&node.type());
+			REQUIRE(tmpl != nullptr);
+			REQUIRE(tmpl->head());
+			REQUIRE(tmpl->spans().size() == 1);
+			REQUIRE(tmpl->spans()[0].type->type_kind() ==
+					type_definition::kind::keyword);
+			REQUIRE(tmpl->spans()[0].literal);
+		}
+
+		SECTION("type T = `${A}${B}`; (adjacent substitutions)") {
+			auto& node = parse_type_alias("type T = `${A}${B}`;");
+
+			auto* tmpl = dynamic_cast<
+				const tscc::parse::ast::template_literal_type_node*>(
+				&node.type());
+			REQUIRE(tmpl != nullptr);
+			REQUIRE(!tmpl->head());
+			REQUIRE(tmpl->spans().size() == 2);
+			REQUIRE(!tmpl->spans()[0].literal);
+			REQUIRE(!tmpl->spans()[1].literal);
+			REQUIRE(tmpl->spans()[0].type->type_kind() ==
+					type_definition::kind::reference);
+		}
+
+		SECTION("type T = `x${`y${C}`}z`; (nested template)") {
+			auto& node = parse_type_alias("type T = `x${`y${C}`}z`;");
+
+			auto* tmpl = dynamic_cast<
+				const tscc::parse::ast::template_literal_type_node*>(
+				&node.type());
+			REQUIRE(tmpl != nullptr);
+			REQUIRE(tmpl->spans().size() == 1);
+			REQUIRE(tmpl->spans()[0].type->type_kind() ==
+					type_definition::kind::template_literal);
+		}
+
+		SECTION("union of templates") {
+			auto& node =
+				parse_type_alias("type T = `a${string}` | `b${string}`;");
+
+			auto* u = dynamic_cast<const tscc::parse::ast::union_type_node*>(
+				&node.type());
+			REQUIRE(u != nullptr);
+		}
+
+		SECTION("template as mapped name type") {
+			auto& node = parse_type_alias(
+				"type T = { [K in Keys as `get${string}`]: V };");
+
+			auto* mapped =
+				dynamic_cast<const tscc::parse::ast::mapped_type_node*>(
+					&node.type());
+			REQUIRE(mapped != nullptr);
+			REQUIRE(mapped->name_type() != nullptr);
+			REQUIRE(mapped->name_type()->type_kind() ==
+					type_definition::kind::template_literal);
+		}
+
+		SECTION("multiline template chunk") {
+			auto& node = parse_type_alias("type T = `line1\nline2 ${string}`;");
+
+			auto* tmpl = dynamic_cast<
+				const tscc::parse::ast::template_literal_type_node*>(
+				&node.type());
+			REQUIRE(tmpl != nullptr);
+			REQUIRE(tmpl->spans().size() == 1);
+		}
+
+		SECTION("object type inside a substitution") {
+			auto& node = parse_type_alias("type T = `${{ a: string }}`;");
+
+			auto* tmpl = dynamic_cast<
+				const tscc::parse::ast::template_literal_type_node*>(
+				&node.type());
+			REQUIRE(tmpl != nullptr);
+			REQUIRE(tmpl->spans().size() == 1);
+			REQUIRE(tmpl->spans()[0].type->type_kind() ==
+					type_definition::kind::object);
+		}
+	}
+
+	SECTION("nested generic close splitting") {
+		SECTION("type T = Array<Array<string>>;") {
+			auto& node = parse_type_alias("type T = Array<Array<string>>;");
+
+			auto* ref =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&node.type());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->type_arguments().size() == 1);
+			REQUIRE(ref->type_arguments()[0]->type_kind() ==
+					type_definition::kind::reference);
+
+			auto& inner =
+				static_cast<const tscc::parse::ast::type_reference_node&>(
+					*ref->type_arguments()[0]);
+			REQUIRE(inner.type_arguments().size() == 1);
+			REQUIRE(inner.type_arguments()[0]->type_kind() ==
+					type_definition::kind::keyword);
+		}
+
+		SECTION("type T = Array<Array<Array<string>>>;") {
+			auto& node =
+				parse_type_alias("type T = Array<Array<Array<string>>>;");
+
+			auto* ref =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&node.type());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->type_arguments().size() == 1);
+		}
+
+		SECTION("type T = Map<string, Array<Array<number>>>;") {
+			auto& node = parse_type_alias(
+				"type T = Map<string, Array<Array<number>>>;");
+
+			auto* ref =
+				dynamic_cast<const tscc::parse::ast::type_reference_node*>(
+					&node.type());
+			REQUIRE(ref != nullptr);
+			REQUIRE(ref->type_arguments().size() == 2);
+		}
+
+		SECTION("type A<T>= T; (>= splits at the parameter list)") {
+			auto& node = parse_type_alias("type A<T>= T;");
+
+			REQUIRE(node.type_parameters().size() == 1);
+			REQUIRE(node.type().type_kind() ==
+					type_definition::kind::reference);
+		}
+
+		SECTION("type A<T extends Array<string>>= T; (>>= split)") {
+			auto& node =
+				parse_type_alias("type A<T extends Array<string>>= T;");
+
+			REQUIRE(node.type_parameters().size() == 1);
+			REQUIRE(node.type().type_kind() ==
+					type_definition::kind::reference);
+		}
+
+		SECTION("interface heritage with nested generics") {
+			auto r = test_utils::parse_source(
+				"interface I extends Map<string, Array<number>> {}");
+			REQUIRE(r.root != nullptr);
+		}
+	}
+
+	SECTION("conditionals restore inside nested positions") {
+		SECTION("object member annotation inside an extends clause") {
+			auto r = test_utils::parse_source(
+				"type E<T> = T extends { a: T extends string ? 1 : 0 } ? 1 "
+				": 0;");
+			REQUIRE(r.root != nullptr);
+		}
+
+		SECTION("tuple element inside an extends clause") {
+			auto r = test_utils::parse_source(
+				"type F<T> = T extends [T extends string ? 1 : 0] ? 1 : 0;");
+			REQUIRE(r.root != nullptr);
+		}
+
+		SECTION("type argument inside an extends clause") {
+			auto r = test_utils::parse_source(
+				"type G<T> = T extends Record<string, T extends string ? 1 "
+				": 0> ? 1 : 0;");
+			REQUIRE(r.root != nullptr);
+		}
+
+		SECTION("return type binds the conditional greedily") {
+			// `T extends () => T extends string ? 1 : 0 ? A : B` — the
+			// inner conditional is part of the return type; the outer
+			// `? A : B` belongs to the enclosing conditional.
+			auto r = test_utils::parse_source(
+				"type R<T> = T extends () => T extends string ? 1 : 0 ? "
+				"true : false;");
+			REQUIRE(r.root != nullptr);
+		}
+
+		SECTION("indexed access index restores conditionals") {
+			auto r = test_utils::parse_source(
+				"type H<T> = T extends A[B extends C ? \"x\" : \"y\"] ? 1 "
+				": 0;");
+			REQUIRE(r.root != nullptr);
+		}
+	}
+}
+
+#include <tscparse/ast/binding_pattern.hpp>
+#include <tscparse/error/destructuring_pattern_expected.hpp>
+
+TEST_CASE("destructuring parameters in function types",
+		  "[parser][type][destructuring]") {
+	using tscc::parse::ast::binding_pattern;
+
+	SECTION("object pattern re-read from the object type cover") {
+		auto* fn = dynamic_cast<const tscc::parse::ast::function_type_node*>(
+			&parse_type_alias("type F = ({a, b: c}: T) => void;").type());
+		REQUIRE(fn != nullptr);
+		REQUIRE(fn->parameters().size() == 1);
+		auto& param = *fn->parameters()[0];
+		REQUIRE(param.pattern() != nullptr);
+		REQUIRE(param.pattern()->pattern_kind() ==
+				binding_pattern::kind::object);
+		REQUIRE(param.pattern()->elements().size() == 2);
+		auto& shorthand = param.pattern()->elements()[0];
+		REQUIRE(shorthand.target->is_identifier());
+		REQUIRE(shorthand.target->identifier()->to_string() == "a");
+		auto& renamed = param.pattern()->elements()[1];
+		REQUIRE(renamed.name.has_value());
+		REQUIRE(renamed.target->identifier()->to_string() == "c");
+		REQUIRE(param.type() != nullptr);
+	}
+
+	SECTION("tuple cover with nesting and rest") {
+		auto* fn = dynamic_cast<const tscc::parse::ast::function_type_node*>(
+			&parse_type_alias("type F = ([x, {y}, ...zs]: T) => void;")
+				 .type());
+		REQUIRE(fn != nullptr);
+		auto* pattern = fn->parameters()[0]->pattern();
+		REQUIRE(pattern != nullptr);
+		REQUIRE(pattern->pattern_kind() == binding_pattern::kind::array);
+		REQUIRE(pattern->elements().size() == 3);
+		REQUIRE_FALSE(pattern->elements()[1].target->is_identifier());
+		REQUIRE(pattern->elements()[1].target->pattern()->parent() ==
+				pattern);
+		REQUIRE(pattern->elements()[2].ellipsis);
+	}
+
+	SECTION("further parameters after the pattern") {
+		auto* fn = dynamic_cast<const tscc::parse::ast::function_type_node*>(
+			&parse_type_alias("type F = ({a}: T, b: string) => void;")
+				 .type());
+		REQUIRE(fn != nullptr);
+		REQUIRE(fn->parameters().size() == 2);
+		REQUIRE(fn->parameters()[0]->pattern() != nullptr);
+		REQUIRE(fn->parameters()[1]->name().value() == "b");
+	}
+
+	SECTION("parenthesized object type stays a type") {
+		auto& alias = parse_type_alias("type F = ({a: string});");
+		REQUIRE(alias.type().type_kind() ==
+				tscc::parse::ast::type_definition::kind::object);
+	}
+
+	SECTION("optional members keep the parenthesized reading") {
+		// `{a?: T}` admits no pattern reading, so the `:` is TS1005.
+		REQUIRE_THROWS_AS(
+			test_utils::parse_source("type F = ({a?: T}: U) => void;"),
+			tscc::parse::expected_token);
+	}
+
+	SECTION("tuple rest not last is TS2462") {
+		REQUIRE_THROWS_AS(
+			test_utils::parse_source("type F = ([...a, b]: T) => void;"),
+			tscc::parse::rest_element_must_be_last);
+	}
+}
+
+#include <tscparse/error/trailing_comma_not_allowed.hpp>
+
+TEST_CASE("trailing commas in generic lists", "[parser][type]") {
+	SECTION("type parameter lists allow a trailing comma") {
+		REQUIRE_NOTHROW(test_utils::parse_source("class C<T,> { v?: T }"));
+		REQUIRE_NOTHROW(
+			test_utils::parse_source("const pick = <T,>(xs: T[]) => xs[0];"));
+	}
+
+	SECTION("type argument lists reject a trailing comma (TS1009)") {
+		REQUIRE_THROWS_AS(
+			test_utils::parse_source("const a: Array<number,> = [];"),
+			tscc::parse::trailing_comma_not_allowed);
+	}
+}
+
+#include <tscparse/error/parameter_initializer_errors.hpp>
+
+TEST_CASE("pattern parameters in type position, Microsoft-equivalent",
+		  "[parser][type][speculation]") {
+	SECTION("pattern defaults parse and report TS2371") {
+		REQUIRE_THROWS_AS(
+			test_utils::parse_source(
+				"type F = ({ a = 1 }: { a?: number }) => void;"),
+			tscc::parse::parameter_initializer_only_in_implementation);
+		REQUIRE_THROWS_AS(
+			test_utils::parse_source("type H = ([x = 2]: number[]) => void;"),
+			tscc::parse::parameter_initializer_only_in_implementation);
+	}
+
+	SECTION("object rest parameters parse in function types") {
+		auto* fn = dynamic_cast<const tscc::parse::ast::function_type_node*>(
+			&parse_type_alias("type G = ({ ...rest }: object) => void;")
+				 .type());
+		REQUIRE(fn != nullptr);
+		auto* pattern = fn->parameters()[0]->pattern();
+		REQUIRE(pattern != nullptr);
+		REQUIRE(pattern->elements().size() == 1);
+		REQUIRE(pattern->elements()[0].ellipsis);
+	}
+
+	SECTION("rolled-back patterns leave no phantom grammar errors") {
+		// `[...A, B]` is a rest-not-last PATTERN but a fine TUPLE; the
+		// deferred TS2462 must vanish with the abandoned reading.
+		auto& alias = parse_type_alias("type X = ([...A[], B]);");
+		REQUIRE(alias.type().type_kind() ==
+				tscc::parse::ast::type_definition::kind::tuple);
+	}
+
+	SECTION("bare pattern parameter committed by the arrow") {
+		auto* fn = dynamic_cast<const tscc::parse::ast::function_type_node*>(
+			&parse_type_alias("type Y = ({ a }) => void;").type());
+		REQUIRE(fn != nullptr);
+		REQUIRE(fn->parameters()[0]->pattern() != nullptr);
 	}
 }

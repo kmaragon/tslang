@@ -56,6 +56,35 @@ inline parse_result parse_source(const std::string& input) {
 }
 
 /**
+ * \brief Parse a source string under the .tsx flavor (JSX enabled)
+ */
+inline parse_result parse_tsx_source(const std::string& input) {
+	parse_result r;
+	r.stream = std::make_unique<std::stringstream>(input);
+	r.source = std::make_shared<fake_source>("test.tsx");
+	r.source->language_variant(tscc::lex::ts_language_variant::tsx);
+	r.lexer = std::make_unique<tscc::lex::lexer>(*r.stream, r.source);
+	r.parser = std::make_unique<tscc::parse::parser>(*r.lexer);
+	r.root = r.parser->parse();
+	return r;
+}
+
+/**
+ * \brief Parse .tsx and return the first child cast to a node type
+ */
+template <typename Node>
+const Node& parse_tsx_node(const std::string& input) {
+	static std::vector<parse_result> results;
+	results.emplace_back(parse_tsx_source(input));
+	auto& r = results.back();
+	REQUIRE(r.root != nullptr);
+	REQUIRE_FALSE(r.root->children().empty());
+	auto* typed = dynamic_cast<const Node*>(r.root->children().front().get());
+	REQUIRE(typed != nullptr);
+	return *typed;
+}
+
+/**
  * \brief Parse and return the first child node cast to a specific type
  *
  * Fails the test if the result has no children or the first child

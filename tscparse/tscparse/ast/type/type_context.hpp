@@ -59,6 +59,20 @@ struct type_context {
 	/// function and constructor type notation must be parenthesized there
 	/// (TS1386/TS1388)
 	bool in_intersection_member = false;
+
+	/// Context for a nested type position: an annotation, argument,
+	/// member, element, or bracketed inner type. The column-level
+	/// restrictions do not carry into it — conditional types become
+	/// legal again (Microsoft resets its disallow flag on every nested
+	/// parseType, so `T extends () => T extends U ? 1 : 0 ? A : B`
+	/// binds the conditional inside the return type), as does function
+	/// type notation. `allows_infer` deliberately propagates.
+	[[nodiscard]] type_context nested() const noexcept {
+		auto inner = *this;
+		inner.allows_conditional_types = true;
+		inner.allows_function_types = true;
+		return inner;
+	}
 };
 
 }  // namespace tscc::parse::ast

@@ -17,6 +17,7 @@
  */
 
 #include "import_type_state.hpp"
+#include "../../error/import_assertions_deprecated.hpp"
 #include <tsclex/tokens/assert_token.hpp>
 #include <tsclex/tokens/close_brace_token.hpp>
 #include <tsclex/tokens/close_paren_token.hpp>
@@ -167,10 +168,11 @@ state_result import_type_attributes_state::process(parser& /*p*/,
 	}
 
 	if (!keyword_seen_) {
-		// TODO: `assert` is deprecated — Microsoft reports TS2880 from the
-		// checker, gated on the ignoreDeprecations compiler option.
-		if (!token.is<lex::tokens::with_token>() &&
-			!token.is<lex::tokens::assert_token>()) {
+		if (token.is<lex::tokens::assert_token>()) {
+			// Import assertions were replaced by import attributes.
+			throw import_assertions_deprecated(token.location());
+		}
+		if (!token.is<lex::tokens::with_token>()) {
 			throw expected_token(token.location(), "'with'",
 								 token->to_string());
 		}

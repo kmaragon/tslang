@@ -31,7 +31,7 @@ class type_method_signature_state;
 class property_signature_name_state;
 class property_signature_question_state;
 class property_signature_colon_state;
-}
+}  // namespace tscc::parse::state
 
 namespace tscc::parse::ast {
 

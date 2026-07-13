@@ -26,6 +26,7 @@
 #include <tsclex/tokens/false_token.hpp>
 #include <tsclex/tokens/identifier_token.hpp>
 #include <tsclex/tokens/import_token.hpp>
+#include <tsclex/tokens/interpolated_string_start_token.hpp>
 #include <tsclex/tokens/less_token.hpp>
 #include <tsclex/tokens/minus_token.hpp>
 #include <tsclex/tokens/new_token.hpp>
@@ -52,6 +53,7 @@
 #include "../token_helpers.hpp"
 #include "function_type_state.hpp"
 #include "import_type_state.hpp"
+#include "template_literal_type_state.hpp"
 #include "type_object_state.hpp"
 #include "type_paren_or_function_state.hpp"
 #include "type_query_state.hpp"
@@ -74,6 +76,7 @@ enum class primary_action {
 	function_or_constructor,
 	object_type,
 	tuple_type,
+	template_literal,
 	error,
 };
 
@@ -106,9 +109,7 @@ struct primary_classifier {
 	primary_action operator()(const tscc::lex::tokens::abstract_token&) const { return primary_action::function_or_constructor; }
 	primary_action operator()(const tscc::lex::tokens::open_brace_token&) const { return primary_action::object_type; }
 	primary_action operator()(const tscc::lex::tokens::open_bracket_token&) const { return primary_action::tuple_type; }
-
-	// TODO: Add classifier cases for the remaining primary type forms:
-	// - no_substitution_template_literal / template_head -> template literal type `` `hello ${T}` ``
+	primary_action operator()(const tscc::lex::tokens::interpolated_string_start_token&) const { return primary_action::template_literal; }
 
 	primary_action operator()(const tscc::lex::tokens::basic_token&) const { return primary_action::error; }
 };
@@ -169,6 +170,9 @@ state_result type_primary_state::process(parser& /*p*/,
 
 	case primary_action::tuple_type:
 		return state_result::push<type_tuple_state>(token, ctx_);
+
+	case primary_action::template_literal:
+		return state_result::push<template_literal_type_state>(token, ctx_);
 
 	case primary_action::error:
 		throw expected_token(token.location(), "type", token->to_string());

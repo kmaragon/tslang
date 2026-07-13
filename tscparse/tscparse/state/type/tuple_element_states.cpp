@@ -35,7 +35,7 @@
 using namespace tscc::parse::state;
 
 tuple_element_state::tuple_element_state(ast::type_context ctx)
-	: node_(std::make_unique<ast::tuple_element_node>()), ctx_(ctx) {}
+	: node_(std::make_unique<ast::tuple_element_node>()), ctx_(ctx.nested()) {}
 
 state_result tuple_element_state::process(parser& p, const lex::token& token) {
 	if (token.is<lex::tokens::newline_token>()) return state_result::stay();

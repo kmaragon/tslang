@@ -31,9 +31,11 @@
 #include <tsclex/tokens/less_token.hpp>
 #include <tsclex/tokens/new_token.hpp>
 #include <tsclex/tokens/newline_token.hpp>
+#include <tsclex/tokens/minus_token.hpp>
 #include <tsclex/tokens/open_bracket_token.hpp>
 #include <tsclex/tokens/open_paren_token.hpp>
 #include <tsclex/tokens/override_token.hpp>
+#include <tsclex/tokens/plus_token.hpp>
 #include <tsclex/tokens/private_token.hpp>
 #include <tsclex/tokens/protected_token.hpp>
 #include <tsclex/tokens/public_token.hpp>
@@ -44,6 +46,7 @@
 #include <tsclex/tokens/static_token.hpp>
 #include "../../ast/type/type_member_node.hpp"
 #include "../../error/expected_token.hpp"
+#include "../../error/mapped_type_may_not_declare_properties.hpp"
 #include "../../error/modifier_already_seen.hpp"
 #include "../../error/modifier_cannot_appear_on_type_member.hpp"
 #include "../../error/private_identifiers_not_allowed_outside_class_bodies.hpp"
@@ -51,18 +54,39 @@
 #include "../state_result.hpp"
 #include "../token_helpers.hpp"
 #include "type_index_signature_state.hpp"
+#include "type_mapped_state.hpp"
 #include "type_property_signature_state.hpp"
 #include "type_signature_states.hpp"
 
 using namespace tscc::parse::state;
 
 type_object_state::type_object_state(lex::token open_brace,
-									 ast::type_context ctx)
+									 ast::type_context ctx, bool allow_mapped)
 	: node_(std::make_unique<ast::object_type_node>(std::move(open_brace))),
-	  ctx_(ctx) {}
+	  ctx_(ctx),
+	  allow_mapped_(allow_mapped) {}
 
 state_result type_object_state::process(parser& /*p*/,
 										const lex::token& token) {
+	if (mapped_) {
+		// The braced construct resolved to a mapped type: only its
+		// closing `}` may follow (after `;`/line-break separation).
+		if (token.is<lex::tokens::newline_token>() ||
+			token.is<lex::tokens::semicolon_token>()) {
+			mapped_separator_ok_ = true;
+			return state_result::stay();
+		}
+		if (token.is<lex::tokens::close_brace_token>()) {
+			mapped_->open_brace_ = std::move(node_->open_brace_);
+			mapped_->close_brace_ = token;
+			return state_result::complete(std::move(mapped_));
+		}
+		if (!mapped_separator_ok_) {
+			throw expected_token(token.location(), "';'", token->to_string());
+		}
+		throw mapped_type_may_not_declare_properties(token.location());
+	}
+
 	if (token.is<lex::tokens::newline_token>() ||
 		token.is<lex::tokens::semicolon_token>() ||
 		token.is<lex::tokens::comma_token>()) {
@@ -74,11 +98,24 @@ state_result type_object_state::process(parser& /*p*/,
 		return state_result::complete(std::move(node_));
 	}
 
-	return state_result::push<type_object_member_state>(ctx_).reprocess();
+	if (!first_member_loc_) {
+		first_member_loc_ = token.location();
+	}
+	return state_result::push<type_object_member_state>(ctx_, allow_mapped_)
+		.reprocess();
 }
 
 accept_result type_object_state::accept_child(
 	std::unique_ptr<ast::ast_node> child) {
+	if (child->node_kind() == ast::ast_node::kind::type_definition) {
+		// The member chain produced a mapped type node (the only
+		// type_definition a member can bubble up).
+		if (!node_->members_.empty()) {
+			throw mapped_type_may_not_declare_properties(*first_member_loc_);
+		}
+		mapped_.reset(static_cast<ast::mapped_type_node*>(child.release()));
+		return accept_result::stay();
+	}
 	auto member = std::unique_ptr<const ast::type_member_node>(
 		static_cast<const ast::type_member_node*>(child.release()));
 	node_->members_.emplace_back(std::move(member));
@@ -123,10 +160,17 @@ public:
 	}
 
 	state_result operator()(const lex::tokens::open_bracket_token&) const {
-		// Index signature or computed property name — disambiguated by
-		// the tokens after the `[`.
+		// Index signature, computed property name, or mapped type member
+		// — disambiguated by the tokens after the `[`.
 		return state_result::push<member_computed_or_index_state>(
-			token_, std::move(s_->readonly_), s_->ctx_);
+			token_, std::move(s_->readonly_), s_->ctx_, s_->allow_mapped_);
+	}
+
+	state_result operator()(const lex::tokens::plus_token&) const {
+		return capture_mapped_sign();
+	}
+	state_result operator()(const lex::tokens::minus_token&) const {
+		return capture_mapped_sign();
 	}
 
 	state_result operator()(const lex::tokens::identifier_token&) const {
@@ -174,12 +218,11 @@ public:
 		return dispatch_accessor();
 	}
 
-	// TODO: computed property names over general expressions
-	// (`[foo()]: T`) — member_computed_or_index_state covers the
-	// entity-name and literal sub-forms; the rest await the expression
-	// grammar (Microsoft parses any assignment expression and rejects
-	// non-literal-typed names with TS1169 at check time; a computed
-	// `[#x]` reports TS1170 before TS18016 there too).
+	// Computed property names parse any assignment expression via
+	// member_computed_or_index_state; whether the name resolves to a
+	// legal literal-typed key is a later pass's concern (Microsoft
+	// rejects non-literal-typed names with TS1169 at check time, and a
+	// computed `[#x]` reports TS1170 before TS18016 there too).
 
 	state_result operator()(const lex::tokens::basic_token&) const {
 		// Any remaining keyword is a property/method name
@@ -214,15 +257,42 @@ private:
 		return state_result::stay();
 	}
 
+	state_result capture_mapped_sign() const {
+		// `+`/`-` can only begin a mapped type readonly sign, and only
+		// before any `readonly` (Microsoft's lookahead rejects
+		// `readonly +readonly` back to the type literal path → TS1131).
+		// Interface bodies never take the mapped path at all.
+		if (s_->readonly_ || !s_->allow_mapped_) {
+			throw property_or_signature_expected(location);
+		}
+		s_->mapped_sign_ = token_;
+		return state_result::stay();
+	}
+
 	type_object_member_state* s_;
 	const lex::token& token_;
 };
 
-type_object_member_state::type_object_member_state(ast::type_context ctx)
-	: ctx_(ctx) {}
+type_object_member_state::type_object_member_state(ast::type_context ctx,
+												   bool allow_mapped)
+	: ctx_(ctx.nested()), allow_mapped_(allow_mapped) {}
 
 state_result type_object_member_state::process(parser& /*p*/,
 											   const lex::token& token) {
+	if (mapped_sign_) {
+		if (token.is<lex::tokens::newline_token>()) {
+			return state_result::stay();
+		}
+		// The sign only commits to the mapped path when `readonly`
+		// follows; anything else falls back to the type literal
+		// reading, where a bare sign is TS1131 at the sign.
+		if (token.is<lex::tokens::readonly_token>()) {
+			return state_result::push<type_mapped_state>(
+				std::move(mapped_sign_), token, ctx_);
+		}
+		throw property_or_signature_expected(mapped_sign_.location());
+	}
+
 	if (pending_modifier_) {
 		// A member continuation right after the captured keyword means
 		// it was the property name (`{ readonly: T }`, `{ static(): T }`,

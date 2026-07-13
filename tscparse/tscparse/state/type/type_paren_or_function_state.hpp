@@ -24,6 +24,7 @@
 #include "../../ast/parameter_node.hpp"
 #include "../../ast/type/type_context.hpp"
 #include "../../ast/type/type_definition.hpp"
+#include "../../ast/binding_pattern.hpp"
 #include "../parser_state.hpp"
 
 namespace tscc::parse::state {
@@ -42,6 +43,12 @@ namespace tscc::parse::state {
  *   identifier then other    → parenthesized type (identifier seeds
  *                              the expression ladder)
  *   anything else            → parenthesized type
+ *
+ * `({a}` and `([a]` speculatively parse a real binding pattern, as
+ * Microsoft's lookahead does: a following `:`/`,`/`?`/`=` (or `)`
+ * then `=>`) commits the function-type reading; anything else replays
+ * the tokens as a parenthesized object/tuple type. Pattern defaults
+ * in this signature position are TS2371 at the defaulted element.
  *
  * Mirrors Microsoft's isStartOfFunctionTypeOrConstructorType lookahead
  * without backtracking. Function resolution enforces TS1385/TS1386
@@ -71,10 +78,15 @@ private:
 	std::vector<std::unique_ptr<const ast::parameter_node>> parameters_;
 	lex::token close_paren_;
 	lex::token arrow_;
+	std::unique_ptr<const ast::binding_pattern> held_pattern_;
+	lex::token pattern_close_paren_;
 	bool paren_path_ = false;
 	bool function_path_ = false;
 	bool after_close_ambiguous_ = false;
 	bool params_done_ = false;
+	bool pattern_speculation_ = false;
+	bool awaiting_arrow_after_pattern_ = false;
+	bool pattern_param_pushed_ = false;
 	bool return_pushed_ = false;
 };
 

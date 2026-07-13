@@ -20,21 +20,12 @@
 
 using namespace tscc::parse::ast;
 
-computed_property_name::computed_property_name(lex::token open_bracket,
-											   qualified_name entity,
-											   lex::token close_bracket)
+computed_property_name::computed_property_name(
+	lex::token open_bracket, std::unique_ptr<const expression_node> expression,
+	lex::token close_bracket)
 	: open_bracket_(std::move(open_bracket)),
-	  close_bracket_(std::move(close_bracket)),
-	  entity_name_(std::move(entity)),
-	  is_entity_(true) {}
-
-computed_property_name::computed_property_name(lex::token open_bracket,
-											   lex::token literal,
-											   lex::token close_bracket)
-	: open_bracket_(std::move(open_bracket)),
-	  close_bracket_(std::move(close_bracket)),
-	  literal_(std::move(literal)),
-	  is_entity_(false) {}
+	  expression_(std::move(expression)),
+	  close_bracket_(std::move(close_bracket)) {}
 
 const tscc::lex::token& computed_property_name::open_bracket() const noexcept {
 	return open_bracket_;
@@ -44,16 +35,8 @@ const tscc::lex::token& computed_property_name::close_bracket() const noexcept {
 	return close_bracket_;
 }
 
-bool computed_property_name::is_entity_name() const noexcept {
-	return is_entity_;
-}
-
-const qualified_name& computed_property_name::entity_name() const noexcept {
-	return entity_name_;
-}
-
-const tscc::lex::token& computed_property_name::literal() const noexcept {
-	return literal_;
+const expression_node& computed_property_name::expression() const noexcept {
+	return *expression_;
 }
 
 property_name::property_name(lex::token token) : token_(std::move(token)) {}

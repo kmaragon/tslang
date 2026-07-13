@@ -17,12 +17,30 @@
  */
 
 #include "declare_state.hpp"
+#include <tsclex/tokens/abstract_token.hpp>
+#include <tsclex/tokens/async_token.hpp>
+#include <tsclex/tokens/class_token.hpp>
+#include <tsclex/tokens/const_token.hpp>
 #include <tsclex/tokens/constant_value_token.hpp>
+#include <tsclex/tokens/enum_token.hpp>
+#include <tsclex/tokens/function_token.hpp>
+#include <tsclex/tokens/global_token.hpp>
+#include <tsclex/tokens/let_token.hpp>
+#include <tsclex/tokens/var_token.hpp>
 #include <tsclex/tokens/interface_token.hpp>
 #include <tsclex/tokens/module_token.hpp>
 #include <tsclex/tokens/namespace_token.hpp>
 #include <tsclex/tokens/type_token.hpp>
+#include "../ast/statement/statement_context.hpp"
+#include "../ast/statement/variable_statement_node.hpp"
+#include "class_state.hpp"
+#include "declare/declare_global_state.hpp"
 #include "declare/declare_module_state.hpp"
+#include "enum_state.hpp"
+#include "function_state.hpp"
+#include "statement/variable_statement_state.hpp"
+#include "../error/async_modifier_in_ambient_context.hpp"
+#include "../error/expected_token.hpp"
 #include "interface_state.hpp"
 #include "namespace_state.hpp"
 #include "state_result.hpp"
@@ -103,19 +121,55 @@ public:
 		return state_result::push<interface_state>(declare_keyword_, token_);
 	}
 
+	state_result operator()(const lex::tokens::var_token&) const {
+		return state_result::push<variable_statement_state>(token_,
+															ambient_context());
+	}
+	state_result operator()(const lex::tokens::let_token&) const {
+		return state_result::push<variable_statement_state>(token_,
+															ambient_context());
+	}
+	state_result operator()(const lex::tokens::const_token&) const {
+		// `declare const enum` routes through the same const handoff.
+		return state_result::push<variable_statement_state>(token_,
+															ambient_context());
+	}
+	state_result operator()(const lex::tokens::function_token&) const {
+		return state_result::push<function_state>(
+			token_, /*allow_anonymous=*/false, /*ambient=*/true);
+	}
+	state_result operator()(const lex::tokens::class_token&) const {
+		return state_result::push<class_state>(
+			token_, /*allow_anonymous=*/false, /*ambient=*/true);
+	}
+	state_result operator()(const lex::tokens::abstract_token&) const {
+		return state_result::push<abstract_class_dispatch_state>(
+			token_, /*ambient=*/true);
+	}
+	state_result operator()(const lex::tokens::enum_token&) const {
+		return state_result::push<enum_state>(lex::token{}, token_);
+	}
+
+	state_result operator()(const lex::tokens::global_token&) const {
+		// `declare global { }` — whether it sits directly in a module
+		// (TS2669) is a later pass's concern, matching Microsoft.
+		return state_result::push<declare_global_state>(declare_keyword_,
+														token_);
+	}
+
+	state_result operator()(const lex::tokens::async_token&) const {
+		throw async_modifier_in_ambient_context(location);
+	}
+
 	using basic_state_visitor::operator();
 
-	// TODO: Add handlers for tokens valid after `declare`:
-	// - var_token -> push declare_var_state
-	// - let_token -> push declare_let_state
-	// - const_token -> push declare_const_state
-	// - function_token -> push declare_function_state
-	// - class_token -> push declare_class_state
-	// - abstract_token -> push declare_abstract_class_state
-	// - enum_token -> push declare_enum_state
-	// - global_token -> push declare_global_state
-
 private:
+	static ast::statement_context ambient_context() noexcept {
+		ast::statement_context ctx;
+		ctx.ambient = true;
+		return ctx;
+	}
+
 	const lex::token& declare_keyword_;
 	const lex::token& token_;
 };
@@ -132,5 +186,21 @@ state_result declare_state::process(parser& /*p*/, const lex::token& token) {
 
 accept_result declare_state::accept_child(
 	std::unique_ptr<ast::ast_node> child) {
+	// The newer declaration states receive their ambient marker here;
+	// the older node types took the keyword through their constructors.
+	switch (child->node_kind()) {
+	case ast::ast_node::kind::function_kind:
+	case ast::ast_node::kind::class_kind:
+	case ast::ast_node::kind::enum_kind:
+		static_cast<ast::exportable_node*>(child.get())
+			->set_declare_keyword(std::move(declare_keyword_));
+		break;
+	case ast::ast_node::kind::statement:
+		static_cast<ast::variable_statement_node*>(child.get())
+			->set_declare_keyword(std::move(declare_keyword_));
+		break;
+	default:
+		break;
+	}
 	return accept_result::complete(std::move(child));
 }

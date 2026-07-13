@@ -39,7 +39,8 @@ class parameter_list_state : public parser_state {
 public:
 	parameter_list_state(
 		std::vector<std::unique_ptr<const ast::parameter_node>>* parameters,
-		lex::token* close_paren, ast::type_context ctx);
+		lex::token* close_paren, ast::type_context ctx,
+		bool allow_initializers = false);
 
 	/**
 	 * \brief Start with the first parameter's name already consumed
@@ -62,6 +63,7 @@ private:
 	lex::token* close_paren_;
 	ast::type_context ctx_;
 	lex::token first_name_;
+	bool allow_initializers_ = false;
 	bool init_done_ = false;
 	bool need_separator_ = false;
 };

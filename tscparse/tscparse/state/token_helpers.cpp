@@ -18,6 +18,19 @@
 
 #include "token_helpers.hpp"
 #include <tsclex/tokens/abstract_token.hpp>
+#include <tsclex/tokens/less_token.hpp>
+#include <tsclex/tokens/interpolated_string_start_token.hpp>
+#include <tsclex/tokens/open_brace_token.hpp>
+#include <tsclex/tokens/open_bracket_token.hpp>
+#include <tsclex/tokens/open_paren_token.hpp>
+#include <tsclex/tokens/regex_token.hpp>
+#include <tsclex/tokens/plus_token.hpp>
+#include <tsclex/tokens/minus_token.hpp>
+#include <tsclex/tokens/tilde_token.hpp>
+#include <tsclex/tokens/exclamation_token.hpp>
+#include <tsclex/tokens/double_plus_token.hpp>
+#include <tsclex/tokens/double_minus_token.hpp>
+#include <tsclex/tokens/at_token.hpp>
 #include <tsclex/tokens/accessor_token.hpp>
 #include <tsclex/tokens/any_token.hpp>
 #include <tsclex/tokens/as_token.hpp>
@@ -100,6 +113,14 @@
 #include <tsclex/tokens/while_token.hpp>
 #include <tsclex/tokens/with_token.hpp>
 #include <tsclex/tokens/yield_token.hpp>
+#include <tsclex/tokens/double_greater_eq_token.hpp>
+#include <tsclex/tokens/double_greater_token.hpp>
+#include <tsclex/tokens/eq_token.hpp>
+#include <tsclex/tokens/greater_eq_token.hpp>
+#include <tsclex/tokens/greater_token.hpp>
+#include <tsclex/tokens/triple_greater_eq_token.hpp>
+#include <tsclex/tokens/triple_greater_token.hpp>
+#include "../parser.hpp"
 
 namespace tscc::parse::state::detail {
 
@@ -211,6 +232,76 @@ struct property_name_visitor {
 
 bool can_be_property_name(const lex::token& token) {
 	return token.visit(property_name_visitor{});
+}
+
+namespace {
+
+struct expression_start_visitor {
+	bool operator()(const lex::tokens::identifier_token&) const { return true; }
+	bool operator()(const lex::tokens::constant_value_token&) const { return true; }
+	bool operator()(const lex::tokens::regex_token&) const { return true; }
+	bool operator()(const lex::tokens::true_token&) const { return true; }
+	bool operator()(const lex::tokens::false_token&) const { return true; }
+	bool operator()(const lex::tokens::null_token&) const { return true; }
+	bool operator()(const lex::tokens::undefined_token&) const { return true; }
+	bool operator()(const lex::tokens::this_token&) const { return true; }
+	bool operator()(const lex::tokens::super_token&) const { return true; }
+	bool operator()(const lex::tokens::open_paren_token&) const { return true; }
+	bool operator()(const lex::tokens::open_bracket_token&) const { return true; }
+	bool operator()(const lex::tokens::open_brace_token&) const { return true; }
+	bool operator()(const lex::tokens::interpolated_string_start_token&) const {
+		return true;
+	}
+	bool operator()(const lex::tokens::function_token&) const { return true; }
+	bool operator()(const lex::tokens::class_token&) const { return true; }
+	bool operator()(const lex::tokens::new_token&) const { return true; }
+	bool operator()(const lex::tokens::import_token&) const { return true; }
+	bool operator()(const lex::tokens::yield_token&) const { return true; }
+	bool operator()(const lex::tokens::await_token&) const { return true; }
+	bool operator()(const lex::tokens::delete_token&) const { return true; }
+	bool operator()(const lex::tokens::typeof_token&) const { return true; }
+	bool operator()(const lex::tokens::void_token&) const { return true; }
+	bool operator()(const lex::tokens::plus_token&) const { return true; }
+	bool operator()(const lex::tokens::minus_token&) const { return true; }
+	bool operator()(const lex::tokens::tilde_token&) const { return true; }
+	bool operator()(const lex::tokens::exclamation_token&) const { return true; }
+	bool operator()(const lex::tokens::double_plus_token&) const { return true; }
+	bool operator()(const lex::tokens::double_minus_token&) const {
+		return true;
+	}
+	bool operator()(const lex::tokens::less_token&) const { return true; }
+	bool operator()(const lex::tokens::at_token&) const { return true; }
+	bool operator()(const lex::tokens::basic_token&) const { return false; }
+};
+
+}  // namespace
+
+bool is_start_of_expression(const lex::token& token) {
+	// Contextual keywords double as identifier expressions.
+	if (can_be_identifier(token)) return true;
+	return token.visit(expression_start_visitor{});
+}
+
+lex::token split_first_greater(parser& p, const lex::token& token) {
+	const auto& loc = token.location();
+	if (token.is<lex::tokens::double_greater_token>()) {
+		p.substitute_current(
+			lex::make_token<lex::tokens::greater_token>(loc + 1));
+	} else if (token.is<lex::tokens::triple_greater_token>()) {
+		p.substitute_current(
+			lex::make_token<lex::tokens::double_greater_token>(loc + 1));
+	} else if (token.is<lex::tokens::greater_eq_token>()) {
+		p.substitute_current(lex::make_token<lex::tokens::eq_token>(loc + 1));
+	} else if (token.is<lex::tokens::double_greater_eq_token>()) {
+		p.substitute_current(
+			lex::make_token<lex::tokens::greater_eq_token>(loc + 1));
+	} else if (token.is<lex::tokens::triple_greater_eq_token>()) {
+		p.substitute_current(
+			lex::make_token<lex::tokens::double_greater_eq_token>(loc + 1));
+	} else {
+		return {};
+	}
+	return lex::make_token<lex::tokens::greater_token>(loc);
 }
 
 }  // namespace tscc::parse::state::detail

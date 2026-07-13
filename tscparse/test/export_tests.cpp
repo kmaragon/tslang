@@ -207,17 +207,14 @@ TEST_CASE("export", "[parser][export]") {
 				tscc::parse::export_assignment_not_at_top_level);
 		}
 
-		SECTION("bare export default at module scope throws TS1128") {
-			REQUIRE_THROWS_AS(
-				test_utils::parse_source("export default"),
-				tscc::parse::declaration_or_statement_expected);
+		SECTION("bare export default at EOF is unexpected end of text") {
+			REQUIRE_THROWS_AS(test_utils::parse_source("export default"),
+							  tscc::parse::unexpected_end_of_text);
 		}
 
-		SECTION("export default with valid statement") {
-			// TODO: should parse successfully once export_default_state exists
-			REQUIRE_THROWS_AS(
-				test_utils::parse_source("export default class Foo {}"),
-				tscc::parse::declaration_or_statement_expected);
+		SECTION("export default with a named class parses") {
+			auto r = test_utils::parse_source("export default class Foo {}");
+			REQUIRE(r.root->children().size() == 1);
 		}
 
 		SECTION("bare export = at module scope throws unexpected EOF") {

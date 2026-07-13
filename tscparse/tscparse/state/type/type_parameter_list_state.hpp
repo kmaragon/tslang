@@ -50,6 +50,7 @@ public:
 private:
 	std::vector<std::unique_ptr<const ast::type_parameter_node>>* parameters_;
 	lex::token* greater_than_;
+	bool separator_pending_ = false;
 	bool init_done_ = false;
 };
 

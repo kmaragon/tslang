@@ -28,7 +28,8 @@
 
 using namespace tscc::parse::state;
 
-return_type_state::return_type_state(ast::type_context ctx) : ctx_(ctx) {}
+return_type_state::return_type_state(ast::type_context ctx)
+	: ctx_(ctx.nested()) {}
 
 state_result return_type_state::process_content(parser& /*p*/,
 												const lex::token& token) {
